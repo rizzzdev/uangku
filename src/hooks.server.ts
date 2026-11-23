@@ -91,7 +91,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (
 		!resolvedUserId &&
 		!requestPath.startsWith('/auth/login') &&
-		!requestPath.startsWith('/auth/register')
+		!requestPath.startsWith('/auth/register') &&
+		!requestPath.startsWith('/api/health')
 	) {
 		const defaultSeedUser = await container.authService.getDefaultSeedUser();
 		resolvedUserId = defaultSeedUser.id;

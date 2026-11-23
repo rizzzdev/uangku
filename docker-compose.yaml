@@ -1,0 +1,54 @@
+services:
+  migration:
+    image: ${IMAGE_NAME}
+    restart: "no"
+    networks:
+      - backend
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=${DATABASE_URL}
+    command: ["npx", "prisma", "migrate", "deploy"]
+
+  app:
+    image: ${IMAGE_NAME}
+    restart: unless-stopped
+    depends_on:
+      migration:
+        condition: service_completed_successfully
+    networks:
+      - backend
+      - proxy
+    environment:
+      - NODE_ENV=production
+      - PORT=${PORT:-3000}
+      - HOST=0.0.0.0
+      - ORIGIN=https://${ORIGIN}
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_URL=${REDIS_URL}
+      - BODY_SIZE_LIMIT=${BODY_SIZE_LIMIT:-15M}
+    volumes:
+      - uangku_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://127.0.0.1:${PORT:-3000}/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.${TRAEFIK_ROUTER_NAME}.rule=Host(`${ORIGIN}`)"
+      - "traefik.http.routers.${TRAEFIK_ROUTER_NAME}.entrypoints=websecure"
+      - "traefik.http.routers.${TRAEFIK_ROUTER_NAME}.tls.certresolver=myresolver"
+      - "traefik.http.routers.${TRAEFIK_ROUTER_NAME}.priority=1"
+      - "traefik.http.services.${TRAEFIK_ROUTER_NAME}.loadbalancer.server.port=${PORT}"
+
+networks:
+  backend:
+    external: true
+  proxy:
+    external: true
+
+volumes:
+  uangku_uploads:
+    driver: local

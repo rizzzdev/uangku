@@ -1,0 +1,255 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  binaryTargets   = ["native", "linux-musl-openssl-3.0.x"]
+  output          = "../src/lib/db/generated"
+}
+
+// ==========================================
+// ENUMS (Database: English, UI: Indonesian)
+// ==========================================
+
+enum IncomeType {
+  FIXED        // Pemasukan Tetap (misal: Gaji)
+  VARIABLE     // Pemasukan Variabel / Potensial (misal: Project, Jastip)
+}
+
+enum ExpenseCategoryType {
+  MANDATORY    // Pengeluaran Wajib (Makan, Kost, Ortu, Bensin, Dana Darurat, Oli)
+  OPTIONAL     // Pengeluaran Opsional (Buku, Reward, Jajan, Langganan AI, Donasi)
+}
+
+enum TransactionType {
+  INCOME       // Pemasukan
+  EXPENSE      // Pengeluaran
+  TRANSFER     // Pindah Saldo Antar Rekening
+  DEBT_PAYMENT // Pembayaran / Cicilan Utang
+}
+
+enum AccountType {
+  CASH         // Dompet Tunai
+  REGULAR      // Rekening Bank Operasional
+  SAVINGS      // Rekening Tabungan / Dana Darurat
+}
+
+enum DebtStatus {
+  UNPAID       // Belum Lunas
+  PARTIAL      // Dicicil Sebagian
+  PAID         // Lunas
+}
+
+enum TaskStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+// ==========================================
+// MODELS
+// ==========================================
+
+model User {
+  id           String    @id @default(uuid())
+  username     String
+  passwordHash String    @map("password_hash")
+  fullName     String?   @map("full_name")
+  theme        String    @default("dark")
+  privacyMode  Boolean   @default(false) @map("privacy_mode")
+
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy    String?   @map("created_by")
+  updatedBy    String?   @map("updated_by")
+  deletedBy    String?   @map("deleted_by")
+
+  sessions     Session[]
+
+  // Partial Unique Index:
+  // CREATE UNIQUE INDEX users_username_active_idx ON users (username) WHERE deleted_at IS NULL;
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model Session {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  tokenHash    String    @map("token_hash")
+  ipAddress    String?   @map("ip_address")
+  userAgent    String?   @map("user_agent")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tokenHash])
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id               String        @id @default(uuid())
+  name             String
+  type             AccountType   @default(REGULAR)
+  balance          Decimal       @default(0.00) @db.Decimal(14, 2)
+  accountNumber    String?       @map("account_number")
+
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  createdBy        String?       @map("created_by")
+  updatedBy        String?       @map("updated_by")
+  deletedBy        String?       @map("deleted_by")
+
+  transactions     Transaction[] @relation("AccountTransactions")
+  transfersTo      Transaction[] @relation("TransferToAccount")
+
+  @@index([deletedAt])
+  @@map("accounts")
+}
+
+model BudgetPeriod {
+  id               String             @id @default(uuid())
+  periodKey        String             @map("period_key") // Format: "YYYY-MM" (misal: "2026-11")
+  targetIncomeFix  Decimal            @default(0.00) @map("target_income_fix") @db.Decimal(14, 2)
+  targetIncomePot  Decimal            @default(0.00) @map("target_income_pot") @db.Decimal(14, 2)
+  notes            String?
+
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?          @map("deleted_at") @db.Timestamptz(3)
+  createdBy        String?            @map("created_by")
+  updatedBy        String?            @map("updated_by")
+  deletedBy        String?            @map("deleted_by")
+
+  allocations      BudgetAllocation[]
+
+  // Partial Unique Index:
+  // CREATE UNIQUE INDEX budget_periods_period_key_active_idx ON budget_periods (period_key) WHERE deleted_at IS NULL;
+  @@index([deletedAt])
+  @@map("budget_periods")
+}
+
+model BudgetCategory {
+  id               String              @id @default(uuid())
+  name             String              // misal: "Makan", "Kost", "Bensin", "Buku"
+  categoryType     ExpenseCategoryType @default(MANDATORY) @map("category_type")
+  iconName         String              @default("category") @map("icon_name")
+  colorHex         String              @default("#C9A96A") @map("color_hex")
+
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?           @map("deleted_at") @db.Timestamptz(3)
+  createdBy        String?             @map("created_by")
+  updatedBy        String?             @map("updated_by")
+  deletedBy        String?             @map("deleted_by")
+
+  allocations      BudgetAllocation[]
+  transactions     Transaction[]
+
+  @@index([deletedAt])
+  @@map("budget_categories")
+}
+
+model BudgetAllocation {
+  id               String         @id @default(uuid())
+  periodId         String         @map("period_id")
+  categoryId       String         @map("category_id")
+  allocatedAmount  Decimal        @map("allocated_amount") @db.Decimal(14, 2)
+
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  createdBy        String?        @map("created_by")
+  updatedBy        String?        @map("updated_by")
+  deletedBy        String?        @map("deleted_by")
+
+  period           BudgetPeriod   @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  category         BudgetCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  // Partial Unique Index:
+  // CREATE UNIQUE INDEX budget_allocations_period_category_active_idx ON budget_allocations (period_id, category_id) WHERE deleted_at IS NULL;
+  @@index([periodId])
+  @@index([categoryId])
+  @@index([deletedAt])
+  @@map("budget_allocations")
+}
+
+model Transaction {
+  id               String          @id @default(uuid())
+  accountId        String          @map("account_id")
+  toAccountId      String?         @map("to_account_id")
+  categoryId       String?         @map("category_id")
+  debtRecordId     String?         @map("debt_record_id")
+  type             TransactionType
+  amount           Decimal         @db.Decimal(14, 2)
+  transactionDate  DateTime        @map("transaction_date") @db.Timestamptz(3)
+  description      String
+  receiptPath      String?         @map("receipt_path") // Path lokal file .webp terkompresi
+
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?       @map("deleted_at") @db.Timestamptz(3)
+  createdBy        String?         @map("created_by")
+  updatedBy        String?         @map("updated_by")
+  deletedBy        String?         @map("deleted_by")
+
+  account          Account         @relation("AccountTransactions", fields: [accountId], references: [id])
+  toAccount        Account?        @relation("TransferToAccount", fields: [toAccountId], references: [id])
+  category         BudgetCategory? @relation(fields: [categoryId], references: [id])
+  debtRecord       DebtRecord?     @relation(fields: [debtRecordId], references: [id])
+
+  @@index([transactionDate])
+  @@index([accountId])
+  @@index([categoryId])
+  @@index([debtRecordId])
+  @@index([deletedAt])
+  @@map("transactions")
+}
+
+model DebtRecord {
+  id               String          @id @default(uuid())
+  creditorName     String          @map("creditor_name")
+  principalAmount  Decimal         @map("principal_amount") @db.Decimal(14, 2)
+  remainingAmount  Decimal         @map("remaining_amount") @db.Decimal(14, 2)
+  dueDate          DateTime?       @map("due_date") @db.Timestamptz(3)
+  status           DebtStatus      @default(UNPAID)
+  notes            String?
+
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?       @map("deleted_at") @db.Timestamptz(3)
+  createdBy        String?         @map("created_by")
+  updatedBy        String?         @map("updated_by")
+  deletedBy        String?         @map("deleted_by")
+
+  payments         Transaction[]
+
+  @@index([status])
+  @@index([deletedAt])
+  @@map("debt_records")
+}
+
+model AsyncTaskJob {
+  id               String          @id @default(uuid())
+  jobType          String          @map("job_type")
+  status           TaskStatus      @default(PENDING)
+  progressPercent  Int             @default(0) @map("progress_percent")
+  resultPayload    Json?           @map("result_payload")
+  errorMessage     String?         @map("error_message")
+
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?       @map("deleted_at") @db.Timestamptz(3)
+  createdBy        String?         @map("created_by")
+  updatedBy        String?         @map("updated_by")
+  deletedBy        String?         @map("deleted_by")
+
+  @@index([status])
+  @@index([deletedAt])
+  @@map("async_task_jobs")
+}

@@ -1,0 +1,60 @@
+import type {
+  AccountEntity,
+  BudgetAllocationEntity,
+  BudgetCategoryEntity,
+  BudgetPeriodEntity,
+  CategoryFlowTypeEnum,
+  DashboardMetricsSummary,
+  DebtRecordEntity,
+  TransactionEntity
+} from './types';
+import type {
+  CreateAccountDTO,
+  CreateBudgetAllocationDTO,
+  CreateBudgetCategoryDTO,
+  CreateBudgetPeriodDTO,
+  CreateDebtRecordDTO,
+  CreateTransactionDTO,
+  PaginatedResult,
+  RecordDebtPaymentDTO,
+  TransactionFilterDTO,
+  UpdateBudgetCategoryDTO
+} from './dto';
+
+export interface FinancialDataPort {
+  // Accounts
+  listAccounts(): Promise<AccountEntity[]>;
+  getAccountById(accountId: string): Promise<AccountEntity | null>;
+  createAccount(dto: CreateAccountDTO): Promise<AccountEntity>;
+  deleteAccount(accountId: string): Promise<void>;
+
+  // Budget Categories
+  listBudgetCategories(flowType?: CategoryFlowTypeEnum): Promise<BudgetCategoryEntity[]>;
+  getBudgetCategoryById(categoryId: string): Promise<BudgetCategoryEntity | null>;
+  createBudgetCategory(dto: CreateBudgetCategoryDTO): Promise<BudgetCategoryEntity>;
+  updateBudgetCategory(categoryId: string, dto: UpdateBudgetCategoryDTO): Promise<BudgetCategoryEntity>;
+  deleteBudgetCategory(categoryId: string): Promise<void>;
+
+  // Budget Periods & Allocations
+  listBudgetPeriods(): Promise<BudgetPeriodEntity[]>;
+  getBudgetPeriodByKey(periodKey: string): Promise<BudgetPeriodEntity | null>;
+  createBudgetPeriod(dto: CreateBudgetPeriodDTO): Promise<BudgetPeriodEntity>;
+  listBudgetAllocations(periodId: string): Promise<BudgetAllocationEntity[]>;
+  upsertBudgetAllocation(dto: CreateBudgetAllocationDTO): Promise<BudgetAllocationEntity>;
+  deleteBudgetAllocation(allocationId: string): Promise<void>;
+
+  // Transactions
+  listTransactions(filter: TransactionFilterDTO): Promise<PaginatedResult<TransactionEntity>>;
+  createTransaction(dto: CreateTransactionDTO, receiptPath?: string | null): Promise<TransactionEntity>;
+  deleteTransaction(transactionId: string): Promise<void>;
+
+  // Debts
+  listDebtRecords(): Promise<DebtRecordEntity[]>;
+  getDebtRecordById(debtId: string): Promise<DebtRecordEntity | null>;
+  createDebtRecord(dto: CreateDebtRecordDTO): Promise<DebtRecordEntity>;
+  recordDebtPayment(dto: RecordDebtPaymentDTO, receiptPath?: string | null): Promise<TransactionEntity>;
+  deleteDebtRecord(debtId: string): Promise<void>;
+
+  // Dashboard Aggregation
+  getDashboardMetrics(periodKey: string): Promise<DashboardMetricsSummary>;
+}

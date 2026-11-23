@@ -611,7 +611,7 @@ Kategori Name ──────────────────────
 		@apply text-text-dim flex items-center gap-[7px] text-xs font-semibold tracking-wider uppercase;
 	}
 	.stat .value {
-		@apply font-display mt-[10px] text-2xl font-medium tracking-tight;
+		@apply mt-[10px] font-display text-2xl font-medium tracking-tight;
 	}
 
 	.chip {

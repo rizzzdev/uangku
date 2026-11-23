@@ -3,3 +3,8 @@ export * from './InMemoryFinancialAdapter';
 export * from './InMemoryFileStorageAdapter';
 export * from './MockTaskLifecycleAdapter';
 export * from './prototype';
+export * from './PrismaAuthAdapter';
+export * from './PrismaFinancialAdapter';
+export * from './DiskFileStorageAdapter';
+export * from './DbTaskLifecycleAdapter';
+export * from './production';

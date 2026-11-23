@@ -1,17 +1,17 @@
 <script lang="ts">
-  interface IconProperties {
-    name: string;
-    size?: number;
-    className?: string;
-  }
+	interface IconProperties {
+		name: string;
+		size?: number;
+		className?: string;
+	}
 
-  const { name, size = 20, className = '' }: IconProperties = $props();
+	const { name, size = 20, className = '' }: IconProperties = $props();
 </script>
 
-<span 
-  class="material-symbols-outlined select-none inline-flex items-center justify-center leading-none {className}"
-  style="font-size: {size}px;"
-  aria-hidden="true"
+<span
+	class="material-symbols-outlined inline-flex items-center justify-center leading-none select-none {className}"
+	style="font-size: {size}px;"
+	aria-hidden="true"
 >
-  {name}
+	{name}
 </span>

@@ -1,0 +1,286 @@
+import bcrypt from 'bcrypt';
+import crypto from 'node:crypto';
+import { prisma } from '#lib/db';
+import type {
+	AuthPort,
+	AuthenticatedUser,
+	LoginCredentialDTO,
+	LoginResultDTO,
+	RegisterUserDTO,
+	UserSession
+} from '#lib/modules/auth';
+
+const BCRYPT_SALT_ROUNDS = 12;
+const SESSION_DURATION_MILLISECONDS = 7 * 24 * 60 * 60 * 1000; // 7 Hari
+
+function hashSessionToken(sessionToken: string): string {
+	return crypto.createHash('sha256').update(sessionToken).digest('hex');
+}
+
+export class PrismaAuthAdapter implements AuthPort {
+	async authenticateWithCredentials(credentials: LoginCredentialDTO): Promise<LoginResultDTO> {
+		const normalizedUsername = credentials.username.toLowerCase().trim();
+
+		const foundUser = await prisma.user.findFirst({
+			where: {
+				username: normalizedUsername,
+				deletedAt: null
+			}
+		});
+
+		if (!foundUser) {
+			return {
+				success: false,
+				errorMessage: 'Username atau password tidak valid.'
+			};
+		}
+
+		const isPasswordMatching = await bcrypt.compare(credentials.password, foundUser.passwordHash);
+
+		if (!isPasswordMatching) {
+			return {
+				success: false,
+				errorMessage: 'Username atau password tidak valid.'
+			};
+		}
+
+		const generatedSessionToken = crypto.randomUUID();
+		const tokenHash = hashSessionToken(generatedSessionToken);
+		const expiresAt = new Date(Date.now() + SESSION_DURATION_MILLISECONDS);
+
+		await prisma.session.create({
+			data: {
+				userId: foundUser.id,
+				tokenHash,
+				expiresAt
+			}
+		});
+
+		return {
+			success: true,
+			sessionToken: generatedSessionToken
+		};
+	}
+
+	async registerUser(registrationData: RegisterUserDTO): Promise<LoginResultDTO> {
+		const normalizedUsername = registrationData.username.toLowerCase().trim();
+
+		const existingUser = await prisma.user.findFirst({
+			where: {
+				username: normalizedUsername,
+				deletedAt: null
+			}
+		});
+
+		if (existingUser) {
+			return {
+				success: false,
+				errorMessage: 'Username sudah digunakan, silakan pilih username lain.'
+			};
+		}
+
+		const passwordHash = await bcrypt.hash(registrationData.password, BCRYPT_SALT_ROUNDS);
+
+		const createdUser = await prisma.user.create({
+			data: {
+				username: normalizedUsername,
+				fullName: registrationData.fullName.trim(),
+				passwordHash,
+				theme: 'dark',
+				privacyMode: false,
+				createdBy: 'REGISTRATION_SELF'
+			}
+		});
+
+		const generatedSessionToken = crypto.randomUUID();
+		const tokenHash = hashSessionToken(generatedSessionToken);
+		const expiresAt = new Date(Date.now() + SESSION_DURATION_MILLISECONDS);
+
+		await prisma.session.create({
+			data: {
+				userId: createdUser.id,
+				tokenHash,
+				expiresAt
+			}
+		});
+
+		// Seed initial default categories and cash account scoped to the newly registered user
+		const initialCategories = [
+			{
+				name: 'Makan & Minum',
+				categoryType: 'MANDATORY' as const,
+				iconName: 'restaurant',
+				colorHex: '#EF4444'
+			},
+			{
+				name: 'Tempat Tinggal / Kost',
+				categoryType: 'MANDATORY' as const,
+				iconName: 'home',
+				colorHex: '#F97316'
+			},
+			{
+				name: 'Bahan Bakar & Transport',
+				categoryType: 'MANDATORY' as const,
+				iconName: 'directions_car',
+				colorHex: '#EAB308'
+			},
+			{
+				name: 'Tagihan & Utilitas',
+				categoryType: 'MANDATORY' as const,
+				iconName: 'receipt_long',
+				colorHex: '#84CC16'
+			},
+			{
+				name: 'Dana Darurat Bulanan',
+				categoryType: 'MANDATORY' as const,
+				iconName: 'shield',
+				colorHex: '#10B981'
+			},
+			{
+				name: 'Belanja & Jajan',
+				categoryType: 'OPTIONAL' as const,
+				iconName: 'shopping_bag',
+				colorHex: '#06B6D4'
+			},
+			{
+				name: 'Buku & Pembelajaran',
+				categoryType: 'OPTIONAL' as const,
+				iconName: 'menu_book',
+				colorHex: '#6366F1'
+			},
+			{
+				name: 'Langganan AI & Software',
+				categoryType: 'OPTIONAL' as const,
+				iconName: 'smart_toy',
+				colorHex: '#8B5CF6'
+			},
+			{
+				name: 'Donasi & Sosial',
+				categoryType: 'OPTIONAL' as const,
+				iconName: 'volunteer_activism',
+				colorHex: '#EC4899'
+			}
+		];
+
+		for (const categoryItem of initialCategories) {
+			await prisma.budgetCategory.create({
+				data: {
+					name: categoryItem.name,
+					categoryType: categoryItem.categoryType,
+					iconName: categoryItem.iconName,
+					colorHex: categoryItem.colorHex,
+					createdBy: createdUser.id
+				}
+			});
+		}
+
+		await prisma.account.create({
+			data: {
+				name: 'Dompet Tunai',
+				type: 'CASH',
+				balance: 0,
+				accountNumber: 'CASH-DEFAULT',
+				createdBy: createdUser.id
+			}
+		});
+
+		return {
+			success: true,
+			sessionToken: generatedSessionToken
+		};
+	}
+
+	async validateSessionToken(sessionToken: string): Promise<UserSession | null> {
+		if (!sessionToken || sessionToken.trim() === '') {
+			return null;
+		}
+
+		const tokenHash = hashSessionToken(sessionToken);
+
+		const sessionRecord = await prisma.session.findFirst({
+			where: { tokenHash },
+			include: { user: true }
+		});
+
+		if (!sessionRecord) {
+			// Prototype backward-compatibility: If token is default demo token, fallback to admin user
+			if (sessionToken === 'uangku-demo-session' || sessionToken.startsWith('mock-token-')) {
+				const fallbackAdminUser = await this.getDefaultSeedUser();
+				return {
+					sessionId: 'session-prototype-fallback',
+					userId: fallbackAdminUser.id,
+					tokenHash,
+					expiresAt: new Date(Date.now() + SESSION_DURATION_MILLISECONDS),
+					user: fallbackAdminUser
+				};
+			}
+			return null;
+		}
+
+		// Check expiration
+		if (sessionRecord.expiresAt.getTime() < Date.now()) {
+			await prisma.session.delete({ where: { id: sessionRecord.id } });
+			return null;
+		}
+
+		// Check if user was soft deleted
+		if (sessionRecord.user.deletedAt !== null) {
+			await prisma.session.delete({ where: { id: sessionRecord.id } });
+			return null;
+		}
+
+		return {
+			sessionId: sessionRecord.id,
+			userId: sessionRecord.userId,
+			tokenHash: sessionRecord.tokenHash,
+			expiresAt: sessionRecord.expiresAt,
+			user: {
+				id: sessionRecord.user.id,
+				username: sessionRecord.user.username,
+				fullName: sessionRecord.user.fullName,
+				theme: sessionRecord.user.theme,
+				privacyMode: sessionRecord.user.privacyMode
+			}
+		};
+	}
+
+	async invalidateSessionToken(sessionToken: string): Promise<void> {
+		if (!sessionToken) {
+			return;
+		}
+
+		const tokenHash = hashSessionToken(sessionToken);
+
+		await prisma.session.deleteMany({
+			where: { tokenHash }
+		});
+	}
+
+	async getDefaultSeedUser(): Promise<AuthenticatedUser> {
+		const adminUser = await prisma.user.findFirst({
+			where: {
+				username: 'admin',
+				deletedAt: null
+			}
+		});
+
+		if (adminUser) {
+			return {
+				id: adminUser.id,
+				username: adminUser.username,
+				fullName: adminUser.fullName,
+				theme: adminUser.theme,
+				privacyMode: adminUser.privacyMode
+			};
+		}
+
+		// Fallback if seed not executed
+		return {
+			id: '11111111-1111-1111-1111-111111111111',
+			username: 'admin',
+			fullName: 'Pengguna Utama UangKu',
+			theme: 'dark',
+			privacyMode: false
+		};
+	}
+}

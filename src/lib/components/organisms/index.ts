@@ -7,8 +7,8 @@ export { default as DebtCardGrid } from './DebtCardGrid.svelte';
 export { default as QuickTransactionModal } from './QuickTransactionModal.svelte';
 export { default as ReportChartSection } from './ReportChartSection.svelte';
 export type {
-  TransactionItemView,
-  BudgetAllocationCardItem,
-  DebtCardItem,
-  CategoryReportItem
+	TransactionItemView,
+	BudgetAllocationCardItem,
+	DebtCardItem,
+	CategoryReportItem
 } from './organisms.types';

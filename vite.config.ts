@@ -14,5 +14,8 @@ export default defineConfig({
 			},
 			adapter: adapter()
 		})
-	]
+	],
+	ssr: {
+		external: ['@prisma/client', '@prisma/adapter-pg', 'bcrypt', 'sharp']
+	}
 });

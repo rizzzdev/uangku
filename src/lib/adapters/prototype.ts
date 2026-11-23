@@ -8,15 +8,15 @@ import { InMemoryFileStorageAdapter } from './InMemoryFileStorageAdapter';
 import { MockTaskLifecycleAdapter } from './MockTaskLifecycleAdapter';
 
 export interface AppAdapters {
-  authAdapter: AuthPort;
-  financialAdapter: FinancialDataPort;
-  fileStorageAdapter: FileStoragePort;
-  taskLifecycleAdapter: TaskLifecyclePort;
+	authAdapter: AuthPort;
+	financialAdapter: FinancialDataPort;
+	fileStorageAdapter: FileStoragePort;
+	taskLifecycleAdapter: TaskLifecyclePort;
 }
 
 export const prototypeAdapters: AppAdapters = {
-  authAdapter: new InMemoryAuthAdapter(),
-  financialAdapter: new InMemoryFinancialAdapter(),
-  fileStorageAdapter: new InMemoryFileStorageAdapter(),
-  taskLifecycleAdapter: new MockTaskLifecycleAdapter()
+	authAdapter: new InMemoryAuthAdapter(),
+	financialAdapter: new InMemoryFinancialAdapter(),
+	fileStorageAdapter: new InMemoryFileStorageAdapter(),
+	taskLifecycleAdapter: new MockTaskLifecycleAdapter()
 };

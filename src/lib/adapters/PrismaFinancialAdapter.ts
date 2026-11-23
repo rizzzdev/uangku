@@ -1,0 +1,1499 @@
+import { prisma } from '#lib/db';
+import { getCurrentUserId } from '#lib/server/context';
+import type {
+	FinancialDataPort,
+	AccountEntity,
+	BudgetCategoryEntity,
+	BudgetPeriodEntity,
+	BudgetAllocationEntity,
+	TransactionEntity,
+	DebtRecordEntity,
+	DashboardMetricsSummary,
+	CreateAccountDTO,
+	CreateBudgetCategoryDTO,
+	UpdateBudgetCategoryDTO,
+	CreateBudgetPeriodDTO,
+	CreateBudgetAllocationDTO,
+	CreateTransactionDTO,
+	CreateDebtRecordDTO,
+	RecordDebtPaymentDTO,
+	TransactionFilterDTO,
+	CategoryFlowTypeEnum,
+	PaginatedResult
+} from '#lib/modules/financial';
+
+function parsePeriodDateRange(periodKey: string): { startDateTime: Date; endDateTime: Date } {
+	const [yearString, monthString] = periodKey.split('-');
+	const parsedYear = parseInt(yearString, 10);
+	const parsedMonth = parseInt(monthString, 10);
+
+	const startDateTime = new Date(Date.UTC(parsedYear, parsedMonth - 1, 1, 0, 0, 0, 0));
+	const endDateTime = new Date(Date.UTC(parsedYear, parsedMonth, 0, 23, 59, 59, 999));
+
+	return { startDateTime, endDateTime };
+}
+
+export class PrismaFinancialAdapter implements FinancialDataPort {
+	private async getResolvedUserId(): Promise<string> {
+		const contextualUserId = getCurrentUserId();
+		if (contextualUserId && contextualUserId !== 'anonymous') {
+			return contextualUserId;
+		}
+
+		const defaultUserRecord = await prisma.user.findFirst({
+			where: { username: 'admin', deletedAt: null }
+		});
+
+		return defaultUserRecord ? defaultUserRecord.id : '11111111-1111-1111-1111-111111111111';
+	}
+
+	// Accounts
+	async listAccounts(): Promise<AccountEntity[]> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const accountRecords = await prisma.account.findMany({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId
+			},
+			orderBy: { createdAt: 'asc' }
+		});
+
+		return accountRecords.map((accountRecord) => ({
+			id: accountRecord.id,
+			name: accountRecord.name,
+			type: accountRecord.type,
+			balance: Number(accountRecord.balance),
+			accountNumber: accountRecord.accountNumber,
+			interestRatePa: null,
+			createdAt: accountRecord.createdAt,
+			updatedAt: accountRecord.updatedAt
+		}));
+	}
+
+	async getAccountById(accountId: string): Promise<AccountEntity | null> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const foundAccount = await prisma.account.findFirst({
+			where: {
+				id: accountId,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (!foundAccount) {
+			return null;
+		}
+
+		return {
+			id: foundAccount.id,
+			name: foundAccount.name,
+			type: foundAccount.type,
+			balance: Number(foundAccount.balance),
+			accountNumber: foundAccount.accountNumber,
+			interestRatePa: null,
+			createdAt: foundAccount.createdAt,
+			updatedAt: foundAccount.updatedAt
+		};
+	}
+
+	async createAccount(accountCreationData: CreateAccountDTO): Promise<AccountEntity> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const createdAccountRecord = await prisma.account.create({
+			data: {
+				name: accountCreationData.name,
+				type: accountCreationData.type,
+				balance: accountCreationData.balance,
+				accountNumber: accountCreationData.accountNumber || null,
+				createdBy: currentUserId
+			}
+		});
+
+		return {
+			id: createdAccountRecord.id,
+			name: createdAccountRecord.name,
+			type: createdAccountRecord.type,
+			balance: Number(createdAccountRecord.balance),
+			accountNumber: createdAccountRecord.accountNumber,
+			interestRatePa: null,
+			createdAt: createdAccountRecord.createdAt,
+			updatedAt: createdAccountRecord.updatedAt
+		};
+	}
+
+	async deleteAccount(accountId: string): Promise<void> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const relatedTransactionsCount = await prisma.transaction.count({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId,
+				OR: [{ accountId }, { toAccountId: accountId }]
+			}
+		});
+
+		if (relatedTransactionsCount > 0) {
+			throw new Error(
+				`Rekening tidak dapat dihapus karena masih memiliki relasi dengan ${relatedTransactionsCount} catatan transaksi mutasi. Hapus transaksi terkait terlebih dahulu.`
+			);
+		}
+
+		await prisma.account.update({
+			where: { id: accountId },
+			data: { deletedAt: new Date() }
+		});
+	}
+
+	// Budget Categories
+	async listBudgetCategories(flowType?: CategoryFlowTypeEnum): Promise<BudgetCategoryEntity[]> {
+		if (flowType === 'INCOME') {
+			return [];
+		}
+
+		const currentUserId = await this.getResolvedUserId();
+
+		const categoryRecords = await prisma.budgetCategory.findMany({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId
+			},
+			orderBy: { createdAt: 'asc' }
+		});
+
+		return categoryRecords.map((categoryRecord) => ({
+			id: categoryRecord.id,
+			name: categoryRecord.name,
+			flowType: 'EXPENSE' as const,
+			categoryType: categoryRecord.categoryType,
+			incomeType: null,
+			iconName: categoryRecord.iconName,
+			colorHex: categoryRecord.colorHex,
+			createdAt: categoryRecord.createdAt,
+			updatedAt: categoryRecord.updatedAt
+		}));
+	}
+
+	async getBudgetCategoryById(categoryId: string): Promise<BudgetCategoryEntity | null> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const foundCategory = await prisma.budgetCategory.findFirst({
+			where: {
+				id: categoryId,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (!foundCategory) {
+			return null;
+		}
+
+		return {
+			id: foundCategory.id,
+			name: foundCategory.name,
+			flowType: 'EXPENSE' as const,
+			categoryType: foundCategory.categoryType,
+			incomeType: null,
+			iconName: foundCategory.iconName,
+			colorHex: foundCategory.colorHex,
+			createdAt: foundCategory.createdAt,
+			updatedAt: foundCategory.updatedAt
+		};
+	}
+
+	async createBudgetCategory(
+		categoryCreationData: CreateBudgetCategoryDTO
+	): Promise<BudgetCategoryEntity> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const createdCategoryRecord = await prisma.budgetCategory.create({
+			data: {
+				name: categoryCreationData.name,
+				categoryType: categoryCreationData.categoryType || 'MANDATORY',
+				iconName: categoryCreationData.iconName || 'category',
+				colorHex: categoryCreationData.colorHex || '#C9A96A',
+				createdBy: currentUserId
+			}
+		});
+
+		return {
+			id: createdCategoryRecord.id,
+			name: createdCategoryRecord.name,
+			flowType: 'EXPENSE' as const,
+			categoryType: createdCategoryRecord.categoryType,
+			incomeType: null,
+			iconName: createdCategoryRecord.iconName,
+			colorHex: createdCategoryRecord.colorHex,
+			createdAt: createdCategoryRecord.createdAt,
+			updatedAt: createdCategoryRecord.updatedAt
+		};
+	}
+
+	async updateBudgetCategory(
+		categoryId: string,
+		categoryUpdateData: UpdateBudgetCategoryDTO
+	): Promise<BudgetCategoryEntity> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const existingCategory = await prisma.budgetCategory.findFirst({
+			where: {
+				id: categoryId,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (!existingCategory) {
+			throw new Error(`Kategori dengan ID ${categoryId} tidak ditemukan.`);
+		}
+
+		const updatedCategoryRecord = await prisma.budgetCategory.update({
+			where: { id: categoryId },
+			data: {
+				...(categoryUpdateData.name ? { name: categoryUpdateData.name } : {}),
+				...(categoryUpdateData.categoryType
+					? { categoryType: categoryUpdateData.categoryType }
+					: {}),
+				...(categoryUpdateData.iconName ? { iconName: categoryUpdateData.iconName } : {}),
+				...(categoryUpdateData.colorHex ? { colorHex: categoryUpdateData.colorHex } : {})
+			}
+		});
+
+		return {
+			id: updatedCategoryRecord.id,
+			name: updatedCategoryRecord.name,
+			flowType: 'EXPENSE' as const,
+			categoryType: updatedCategoryRecord.categoryType,
+			incomeType: null,
+			iconName: updatedCategoryRecord.iconName,
+			colorHex: updatedCategoryRecord.colorHex,
+			createdAt: updatedCategoryRecord.createdAt,
+			updatedAt: updatedCategoryRecord.updatedAt
+		};
+	}
+
+	async deleteBudgetCategory(categoryId: string): Promise<void> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const relatedTransactionsCount = await prisma.transaction.count({
+			where: {
+				categoryId,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (relatedTransactionsCount > 0) {
+			throw new Error(
+				`Kategori tidak dapat dihapus karena masih digunakan oleh ${relatedTransactionsCount} catatan transaksi. Ubah atau hapus transaksi terkait terlebih dahulu.`
+			);
+		}
+
+		const relatedAllocationsCount = await prisma.budgetAllocation.count({
+			where: {
+				categoryId,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (relatedAllocationsCount > 0) {
+			throw new Error(
+				`Kategori tidak dapat dihapus karena masih terdaftar dalam ${relatedAllocationsCount} alokasi pos anggaran bulanan. Hapus alokasi anggaran terkait terlebih dahulu.`
+			);
+		}
+
+		await prisma.budgetCategory.update({
+			where: { id: categoryId },
+			data: { deletedAt: new Date() }
+		});
+	}
+
+	// Budget Periods & Allocations
+	async listBudgetPeriods(): Promise<BudgetPeriodEntity[]> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const periodRecords = await prisma.budgetPeriod.findMany({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId
+			},
+			orderBy: { periodKey: 'desc' }
+		});
+
+		return periodRecords.map((periodRecord) => ({
+			id: periodRecord.id,
+			periodKey: periodRecord.periodKey,
+			targetIncomeFix: Number(periodRecord.targetIncomeFix),
+			targetIncomePot: Number(periodRecord.targetIncomePot),
+			autoSweepAccountId: null,
+			notes: periodRecord.notes,
+			createdAt: periodRecord.createdAt,
+			updatedAt: periodRecord.updatedAt
+		}));
+	}
+
+	async getBudgetPeriodByKey(periodKey: string): Promise<BudgetPeriodEntity | null> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const foundPeriod = await prisma.budgetPeriod.findFirst({
+			where: {
+				periodKey,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (!foundPeriod) {
+			return null;
+		}
+
+		return {
+			id: foundPeriod.id,
+			periodKey: foundPeriod.periodKey,
+			targetIncomeFix: Number(foundPeriod.targetIncomeFix),
+			targetIncomePot: Number(foundPeriod.targetIncomePot),
+			autoSweepAccountId: null,
+			notes: foundPeriod.notes,
+			createdAt: foundPeriod.createdAt,
+			updatedAt: foundPeriod.updatedAt
+		};
+	}
+
+	async createBudgetPeriod(periodCreationData: CreateBudgetPeriodDTO): Promise<BudgetPeriodEntity> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const existingPeriod = await prisma.budgetPeriod.findFirst({
+			where: {
+				periodKey: periodCreationData.periodKey,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (existingPeriod) {
+			const updatedPeriodRecord = await prisma.budgetPeriod.update({
+				where: { id: existingPeriod.id },
+				data: {
+					targetIncomeFix: periodCreationData.targetIncomeFix,
+					targetIncomePot: periodCreationData.targetIncomePot,
+					notes: periodCreationData.notes || null
+				}
+			});
+
+			return {
+				id: updatedPeriodRecord.id,
+				periodKey: updatedPeriodRecord.periodKey,
+				targetIncomeFix: Number(updatedPeriodRecord.targetIncomeFix),
+				targetIncomePot: Number(updatedPeriodRecord.targetIncomePot),
+				autoSweepAccountId: null,
+				notes: updatedPeriodRecord.notes,
+				createdAt: updatedPeriodRecord.createdAt,
+				updatedAt: updatedPeriodRecord.updatedAt
+			};
+		}
+
+		const createdPeriodRecord = await prisma.budgetPeriod.create({
+			data: {
+				periodKey: periodCreationData.periodKey,
+				targetIncomeFix: periodCreationData.targetIncomeFix,
+				targetIncomePot: periodCreationData.targetIncomePot,
+				notes: periodCreationData.notes || null,
+				createdBy: currentUserId
+			}
+		});
+
+		return {
+			id: createdPeriodRecord.id,
+			periodKey: createdPeriodRecord.periodKey,
+			targetIncomeFix: Number(createdPeriodRecord.targetIncomeFix),
+			targetIncomePot: Number(createdPeriodRecord.targetIncomePot),
+			autoSweepAccountId: null,
+			notes: createdPeriodRecord.notes,
+			createdAt: createdPeriodRecord.createdAt,
+			updatedAt: createdPeriodRecord.updatedAt
+		};
+	}
+
+	async listBudgetAllocations(periodIdentifier: string): Promise<BudgetAllocationEntity[]> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const resolvedPeriodRecord = await prisma.budgetPeriod.findFirst({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId,
+				OR: [{ id: periodIdentifier }, { periodKey: periodIdentifier }]
+			}
+		});
+
+		if (!resolvedPeriodRecord) {
+			return [];
+		}
+
+		const allocationRecords = await prisma.budgetAllocation.findMany({
+			where: {
+				periodId: resolvedPeriodRecord.id,
+				deletedAt: null,
+				createdBy: currentUserId
+			},
+			include: {
+				category: true
+			}
+		});
+
+		const { startDateTime, endDateTime } = parsePeriodDateRange(resolvedPeriodRecord.periodKey);
+
+		const monthlyExpenseTransactions = await prisma.transaction.findMany({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId,
+				type: 'EXPENSE',
+				transactionDate: {
+					gte: startDateTime,
+					lte: endDateTime
+				}
+			},
+			select: {
+				categoryId: true,
+				amount: true
+			}
+		});
+
+		const categorySpendingMap = new Map<string, number>();
+		for (const transactionRecord of monthlyExpenseTransactions) {
+			if (transactionRecord.categoryId) {
+				const currentTotal = categorySpendingMap.get(transactionRecord.categoryId) || 0;
+				categorySpendingMap.set(
+					transactionRecord.categoryId,
+					currentTotal + Number(transactionRecord.amount)
+				);
+			}
+		}
+
+		return allocationRecords.map((allocationRecord) => {
+			const spentAmount = categorySpendingMap.get(allocationRecord.categoryId) || 0;
+
+			return {
+				id: allocationRecord.id,
+				periodId: allocationRecord.periodId,
+				categoryId: allocationRecord.categoryId,
+				allocatedAmount: Number(allocationRecord.allocatedAmount),
+				spentAmount,
+				category: {
+					id: allocationRecord.category.id,
+					name: allocationRecord.category.name,
+					flowType: 'EXPENSE' as const,
+					categoryType: allocationRecord.category.categoryType,
+					incomeType: null,
+					iconName: allocationRecord.category.iconName,
+					colorHex: allocationRecord.category.colorHex,
+					createdAt: allocationRecord.category.createdAt,
+					updatedAt: allocationRecord.category.updatedAt
+				},
+				createdAt: allocationRecord.createdAt,
+				updatedAt: allocationRecord.updatedAt
+			};
+		});
+	}
+
+	async upsertBudgetAllocation(
+		allocationData: CreateBudgetAllocationDTO
+	): Promise<BudgetAllocationEntity> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const resolvedPeriodRecord = await prisma.budgetPeriod.findFirst({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId,
+				OR: [{ id: allocationData.periodId }, { periodKey: allocationData.periodId }]
+			}
+		});
+
+		const targetPeriodId = resolvedPeriodRecord ? resolvedPeriodRecord.id : allocationData.periodId;
+
+		const existingAllocation = await prisma.budgetAllocation.findFirst({
+			where: {
+				periodId: targetPeriodId,
+				categoryId: allocationData.categoryId,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (existingAllocation) {
+			const updatedAllocationRecord = await prisma.budgetAllocation.update({
+				where: { id: existingAllocation.id },
+				data: {
+					allocatedAmount: allocationData.allocatedAmount
+				},
+				include: {
+					category: true
+				}
+			});
+
+			return {
+				id: updatedAllocationRecord.id,
+				periodId: updatedAllocationRecord.periodId,
+				categoryId: updatedAllocationRecord.categoryId,
+				allocatedAmount: Number(updatedAllocationRecord.allocatedAmount),
+				category: {
+					id: updatedAllocationRecord.category.id,
+					name: updatedAllocationRecord.category.name,
+					flowType: 'EXPENSE' as const,
+					categoryType: updatedAllocationRecord.category.categoryType,
+					incomeType: null,
+					iconName: updatedAllocationRecord.category.iconName,
+					colorHex: updatedAllocationRecord.category.colorHex,
+					createdAt: updatedAllocationRecord.category.createdAt,
+					updatedAt: updatedAllocationRecord.category.updatedAt
+				},
+				createdAt: updatedAllocationRecord.createdAt,
+				updatedAt: updatedAllocationRecord.updatedAt
+			};
+		}
+
+		const createdAllocationRecord = await prisma.budgetAllocation.create({
+			data: {
+				periodId: targetPeriodId,
+				categoryId: allocationData.categoryId,
+				allocatedAmount: allocationData.allocatedAmount,
+				createdBy: currentUserId
+			},
+			include: {
+				category: true
+			}
+		});
+
+		return {
+			id: createdAllocationRecord.id,
+			periodId: createdAllocationRecord.periodId,
+			categoryId: createdAllocationRecord.categoryId,
+			allocatedAmount: Number(createdAllocationRecord.allocatedAmount),
+			category: {
+				id: createdAllocationRecord.category.id,
+				name: createdAllocationRecord.category.name,
+				flowType: 'EXPENSE' as const,
+				categoryType: createdAllocationRecord.category.categoryType,
+				incomeType: null,
+				iconName: createdAllocationRecord.category.iconName,
+				colorHex: createdAllocationRecord.category.colorHex,
+				createdAt: createdAllocationRecord.category.createdAt,
+				updatedAt: createdAllocationRecord.category.updatedAt
+			},
+			createdAt: createdAllocationRecord.createdAt,
+			updatedAt: createdAllocationRecord.updatedAt
+		};
+	}
+
+	async deleteBudgetAllocation(allocationId: string): Promise<void> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const targetAllocation = await prisma.budgetAllocation.findFirst({
+			where: {
+				id: allocationId,
+				deletedAt: null,
+				createdBy: currentUserId
+			},
+			include: { period: true }
+		});
+
+		if (!targetAllocation) {
+			return;
+		}
+
+		const { startDateTime, endDateTime } = parsePeriodDateRange(targetAllocation.period.periodKey);
+
+		const relatedTransactionsCount = await prisma.transaction.count({
+			where: {
+				categoryId: targetAllocation.categoryId,
+				deletedAt: null,
+				createdBy: currentUserId,
+				transactionDate: {
+					gte: startDateTime,
+					lte: endDateTime
+				}
+			}
+		});
+
+		if (relatedTransactionsCount > 0) {
+			throw new Error(
+				`Alokasi pos anggaran tidak dapat dihapus karena sudah memiliki ${relatedTransactionsCount} transaksi realisasi pengeluaran pada periode ini. Anda dapat mengatur kuotanya menjadi 0 jika tidak lagi digunakan.`
+			);
+		}
+
+		await prisma.budgetAllocation.update({
+			where: { id: allocationId },
+			data: { deletedAt: new Date() }
+		});
+	}
+
+	// Transactions
+	async listTransactions(
+		filterCriteria: TransactionFilterDTO
+	): Promise<PaginatedResult<TransactionEntity>> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const whereConditions: {
+			deletedAt: null;
+			createdBy: string;
+			transactionDate?: { gte: Date; lte: Date };
+			type?: 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'DEBT_PAYMENT';
+			categoryId?: string;
+			OR?: Array<{ accountId: string } | { toAccountId: string }>;
+			description?: { contains: string; mode: 'insensitive' };
+		} = {
+			deletedAt: null,
+			createdBy: currentUserId
+		};
+
+		if (filterCriteria.periodMonth) {
+			const { startDateTime, endDateTime } = parsePeriodDateRange(filterCriteria.periodMonth);
+			whereConditions.transactionDate = {
+				gte: startDateTime,
+				lte: endDateTime
+			};
+		}
+
+		if (
+			filterCriteria.type === 'INCOME' ||
+			filterCriteria.type === 'EXPENSE' ||
+			filterCriteria.type === 'TRANSFER' ||
+			filterCriteria.type === 'DEBT_PAYMENT'
+		) {
+			whereConditions.type = filterCriteria.type;
+		}
+
+		if (filterCriteria.categoryId && filterCriteria.categoryId !== 'ALL') {
+			whereConditions.categoryId = filterCriteria.categoryId;
+		}
+
+		if (filterCriteria.accountId && filterCriteria.accountId !== 'ALL') {
+			whereConditions.OR = [
+				{ accountId: filterCriteria.accountId },
+				{ toAccountId: filterCriteria.accountId }
+			];
+		}
+
+		if (filterCriteria.searchQuery && filterCriteria.searchQuery.trim()) {
+			whereConditions.description = {
+				contains: filterCriteria.searchQuery.trim(),
+				mode: 'insensitive'
+			};
+		}
+
+		const totalRecords = await prisma.transaction.count({
+			where: whereConditions
+		});
+
+		const recordsPerPage = filterCriteria.limit || 20;
+		const currentPage = filterCriteria.page || 1;
+		const skipOffset = (currentPage - 1) * recordsPerPage;
+
+		const transactionRecords = await prisma.transaction.findMany({
+			where: whereConditions,
+			include: {
+				account: true,
+				category: true
+			},
+			orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }],
+			skip: skipOffset,
+			take: recordsPerPage
+		});
+
+		const enrichedTransactions: TransactionEntity[] = transactionRecords.map(
+			(transactionRecord) => ({
+				id: transactionRecord.id,
+				accountId: transactionRecord.accountId,
+				toAccountId: transactionRecord.toAccountId,
+				categoryId: transactionRecord.categoryId,
+				debtRecordId: transactionRecord.debtRecordId,
+				type: transactionRecord.type,
+				amount: Number(transactionRecord.amount),
+				transactionDate: transactionRecord.transactionDate,
+				description: transactionRecord.description,
+				receiptPath: transactionRecord.receiptPath,
+				account: {
+					id: transactionRecord.account.id,
+					name: transactionRecord.account.name,
+					type: transactionRecord.account.type,
+					balance: Number(transactionRecord.account.balance),
+					accountNumber: transactionRecord.account.accountNumber,
+					interestRatePa: null,
+					createdAt: transactionRecord.account.createdAt,
+					updatedAt: transactionRecord.account.updatedAt
+				},
+				category: transactionRecord.category
+					? {
+							id: transactionRecord.category.id,
+							name: transactionRecord.category.name,
+							flowType: 'EXPENSE' as const,
+							categoryType: transactionRecord.category.categoryType,
+							incomeType: null,
+							iconName: transactionRecord.category.iconName,
+							colorHex: transactionRecord.category.colorHex,
+							createdAt: transactionRecord.category.createdAt,
+							updatedAt: transactionRecord.category.updatedAt
+						}
+					: undefined,
+				createdAt: transactionRecord.createdAt,
+				updatedAt: transactionRecord.updatedAt
+			})
+		);
+
+		return {
+			data: enrichedTransactions,
+			totalRecords,
+			currentPage,
+			recordsPerPage
+		};
+	}
+
+	async createTransaction(
+		transactionData: CreateTransactionDTO,
+		receiptPath?: string | null
+	): Promise<TransactionEntity> {
+		const currentUserId = await this.getResolvedUserId();
+
+		return await prisma.$transaction(async (transactionClient) => {
+			const sourceAccount = await transactionClient.account.findFirst({
+				where: {
+					id: transactionData.accountId,
+					deletedAt: null,
+					createdBy: currentUserId
+				}
+			});
+
+			if (!sourceAccount) {
+				throw new Error(`Rekening dengan ID ${transactionData.accountId} tidak ditemukan.`);
+			}
+
+			if (transactionData.type === 'EXPENSE' || transactionData.type === 'DEBT_PAYMENT') {
+				await transactionClient.account.update({
+					where: { id: transactionData.accountId },
+					data: {
+						balance: { decrement: transactionData.amount }
+					}
+				});
+
+				if (transactionData.type === 'DEBT_PAYMENT' && transactionData.debtRecordId) {
+					const debtRecord = await transactionClient.debtRecord.findFirst({
+						where: {
+							id: transactionData.debtRecordId,
+							deletedAt: null,
+							createdBy: currentUserId
+						}
+					});
+
+					if (debtRecord) {
+						const calculatedRemainingAmount = Math.max(
+							0,
+							Number(debtRecord.remainingAmount) - transactionData.amount
+						);
+						const calculatedStatus = calculatedRemainingAmount <= 0 ? 'PAID' : 'PARTIAL';
+
+						await transactionClient.debtRecord.update({
+							where: { id: transactionData.debtRecordId },
+							data: {
+								remainingAmount: calculatedRemainingAmount,
+								status: calculatedStatus
+							}
+						});
+					}
+				}
+			} else if (transactionData.type === 'INCOME') {
+				await transactionClient.account.update({
+					where: { id: transactionData.accountId },
+					data: {
+						balance: { increment: transactionData.amount }
+					}
+				});
+			} else if (transactionData.type === 'TRANSFER') {
+				if (!transactionData.toAccountId) {
+					throw new Error('Rekening tujuan transfer wajib diisi.');
+				}
+
+				const targetAccount = await transactionClient.account.findFirst({
+					where: {
+						id: transactionData.toAccountId,
+						deletedAt: null,
+						createdBy: currentUserId
+					}
+				});
+
+				if (!targetAccount) {
+					throw new Error(`Rekening tujuan ${transactionData.toAccountId} tidak ditemukan.`);
+				}
+
+				await transactionClient.account.update({
+					where: { id: transactionData.accountId },
+					data: {
+						balance: { decrement: transactionData.amount }
+					}
+				});
+
+				await transactionClient.account.update({
+					where: { id: transactionData.toAccountId },
+					data: {
+						balance: { increment: transactionData.amount }
+					}
+				});
+			}
+
+			const createdTransactionRecord = await transactionClient.transaction.create({
+				data: {
+					accountId: transactionData.accountId,
+					toAccountId: transactionData.toAccountId || null,
+					categoryId: transactionData.categoryId || null,
+					debtRecordId: transactionData.debtRecordId || null,
+					type: transactionData.type,
+					amount: transactionData.amount,
+					transactionDate: new Date(transactionData.transactionDate),
+					description: transactionData.description,
+					receiptPath: receiptPath || null,
+					createdBy: currentUserId
+				},
+				include: {
+					account: true,
+					category: true
+				}
+			});
+
+			return {
+				id: createdTransactionRecord.id,
+				accountId: createdTransactionRecord.accountId,
+				toAccountId: createdTransactionRecord.toAccountId,
+				categoryId: createdTransactionRecord.categoryId,
+				debtRecordId: createdTransactionRecord.debtRecordId,
+				type: createdTransactionRecord.type,
+				amount: Number(createdTransactionRecord.amount),
+				transactionDate: createdTransactionRecord.transactionDate,
+				description: createdTransactionRecord.description,
+				receiptPath: createdTransactionRecord.receiptPath,
+				account: {
+					id: createdTransactionRecord.account.id,
+					name: createdTransactionRecord.account.name,
+					type: createdTransactionRecord.account.type,
+					balance: Number(createdTransactionRecord.account.balance),
+					accountNumber: createdTransactionRecord.account.accountNumber,
+					interestRatePa: null,
+					createdAt: createdTransactionRecord.account.createdAt,
+					updatedAt: createdTransactionRecord.account.updatedAt
+				},
+				category: createdTransactionRecord.category
+					? {
+							id: createdTransactionRecord.category.id,
+							name: createdTransactionRecord.category.name,
+							flowType: 'EXPENSE' as const,
+							categoryType: createdTransactionRecord.category.categoryType,
+							incomeType: null,
+							iconName: createdTransactionRecord.category.iconName,
+							colorHex: createdTransactionRecord.category.colorHex,
+							createdAt: createdTransactionRecord.category.createdAt,
+							updatedAt: createdTransactionRecord.category.updatedAt
+						}
+					: undefined,
+				createdAt: createdTransactionRecord.createdAt,
+				updatedAt: createdTransactionRecord.updatedAt
+			};
+		});
+	}
+
+	async updateTransaction(
+		transactionId: string,
+		transactionData: CreateTransactionDTO,
+		receiptPath?: string | null
+	): Promise<TransactionEntity> {
+		const currentUserId = await this.getResolvedUserId();
+
+		return await prisma.$transaction(async (transactionClient) => {
+			const existingTransaction = await transactionClient.transaction.findFirst({
+				where: {
+					id: transactionId,
+					deletedAt: null,
+					createdBy: currentUserId
+				}
+			});
+
+			if (!existingTransaction) {
+				throw new Error(`Transaksi dengan ID ${transactionId} tidak ditemukan.`);
+			}
+
+			// 1. Rollback previous financial side effects
+			const previousAmount = Number(existingTransaction.amount);
+
+			if (existingTransaction.type === 'EXPENSE' || existingTransaction.type === 'DEBT_PAYMENT') {
+				await transactionClient.account.update({
+					where: { id: existingTransaction.accountId },
+					data: {
+						balance: { increment: previousAmount }
+					}
+				});
+
+				if (existingTransaction.type === 'DEBT_PAYMENT' && existingTransaction.debtRecordId) {
+					const associatedDebt = await transactionClient.debtRecord.findFirst({
+						where: {
+							id: existingTransaction.debtRecordId,
+							deletedAt: null,
+							createdBy: currentUserId
+						}
+					});
+
+					if (associatedDebt) {
+						const restoredRemainingAmount = Math.min(
+							Number(associatedDebt.principalAmount),
+							Number(associatedDebt.remainingAmount) + previousAmount
+						);
+						const restoredStatus =
+							restoredRemainingAmount >= Number(associatedDebt.principalAmount)
+								? 'UNPAID'
+								: 'PARTIAL';
+
+						await transactionClient.debtRecord.update({
+							where: { id: existingTransaction.debtRecordId },
+							data: {
+								remainingAmount: restoredRemainingAmount,
+								status: restoredStatus
+							}
+						});
+					}
+				}
+			} else if (existingTransaction.type === 'INCOME') {
+				await transactionClient.account.update({
+					where: { id: existingTransaction.accountId },
+					data: {
+						balance: { decrement: previousAmount }
+					}
+				});
+			} else if (existingTransaction.type === 'TRANSFER' && existingTransaction.toAccountId) {
+				await transactionClient.account.update({
+					where: { id: existingTransaction.accountId },
+					data: {
+						balance: { increment: previousAmount }
+					}
+				});
+
+				await transactionClient.account.update({
+					where: { id: existingTransaction.toAccountId },
+					data: {
+						balance: { decrement: previousAmount }
+					}
+				});
+			}
+
+			// 2. Apply new transaction side effects
+			const sourceAccount = await transactionClient.account.findFirst({
+				where: {
+					id: transactionData.accountId,
+					deletedAt: null,
+					createdBy: currentUserId
+				}
+			});
+
+			if (!sourceAccount) {
+				throw new Error(`Rekening dengan ID ${transactionData.accountId} tidak ditemukan.`);
+			}
+
+			if (transactionData.type === 'EXPENSE' || transactionData.type === 'DEBT_PAYMENT') {
+				await transactionClient.account.update({
+					where: { id: transactionData.accountId },
+					data: {
+						balance: { decrement: transactionData.amount }
+					}
+				});
+
+				if (transactionData.type === 'DEBT_PAYMENT' && transactionData.debtRecordId) {
+					const targetDebtRecord = await transactionClient.debtRecord.findFirst({
+						where: {
+							id: transactionData.debtRecordId,
+							deletedAt: null,
+							createdBy: currentUserId
+						}
+					});
+
+					if (targetDebtRecord) {
+						const calculatedRemainingAmount = Math.max(
+							0,
+							Number(targetDebtRecord.remainingAmount) - transactionData.amount
+						);
+						const calculatedStatus = calculatedRemainingAmount <= 0 ? 'PAID' : 'PARTIAL';
+
+						await transactionClient.debtRecord.update({
+							where: { id: transactionData.debtRecordId },
+							data: {
+								remainingAmount: calculatedRemainingAmount,
+								status: calculatedStatus
+							}
+						});
+					}
+				}
+			} else if (transactionData.type === 'INCOME') {
+				await transactionClient.account.update({
+					where: { id: transactionData.accountId },
+					data: {
+						balance: { increment: transactionData.amount }
+					}
+				});
+			} else if (transactionData.type === 'TRANSFER') {
+				if (!transactionData.toAccountId) {
+					throw new Error('Rekening tujuan transfer wajib diisi.');
+				}
+
+				const destinationAccount = await transactionClient.account.findFirst({
+					where: {
+						id: transactionData.toAccountId,
+						deletedAt: null,
+						createdBy: currentUserId
+					}
+				});
+
+				if (!destinationAccount) {
+					throw new Error(`Rekening tujuan ${transactionData.toAccountId} tidak ditemukan.`);
+				}
+
+				await transactionClient.account.update({
+					where: { id: transactionData.accountId },
+					data: {
+						balance: { decrement: transactionData.amount }
+					}
+				});
+
+				await transactionClient.account.update({
+					where: { id: transactionData.toAccountId },
+					data: {
+						balance: { increment: transactionData.amount }
+					}
+				});
+			}
+
+			// 3. Update the record
+			const resolvedReceiptPath =
+				receiptPath !== undefined ? receiptPath : existingTransaction.receiptPath;
+
+			const updatedTransactionRecord = await transactionClient.transaction.update({
+				where: { id: transactionId },
+				data: {
+					accountId: transactionData.accountId,
+					toAccountId: transactionData.toAccountId || null,
+					categoryId: transactionData.categoryId || null,
+					debtRecordId: transactionData.debtRecordId || null,
+					type: transactionData.type,
+					amount: transactionData.amount,
+					transactionDate: new Date(transactionData.transactionDate),
+					description: transactionData.description,
+					receiptPath: resolvedReceiptPath,
+					updatedAt: new Date()
+				},
+				include: {
+					account: true,
+					category: true
+				}
+			});
+
+			return {
+				id: updatedTransactionRecord.id,
+				accountId: updatedTransactionRecord.accountId,
+				toAccountId: updatedTransactionRecord.toAccountId,
+				categoryId: updatedTransactionRecord.categoryId,
+				debtRecordId: updatedTransactionRecord.debtRecordId,
+				type: updatedTransactionRecord.type,
+				amount: Number(updatedTransactionRecord.amount),
+				transactionDate: updatedTransactionRecord.transactionDate,
+				description: updatedTransactionRecord.description,
+				receiptPath: updatedTransactionRecord.receiptPath,
+				account: {
+					id: updatedTransactionRecord.account.id,
+					name: updatedTransactionRecord.account.name,
+					type: updatedTransactionRecord.account.type,
+					balance: Number(updatedTransactionRecord.account.balance),
+					accountNumber: updatedTransactionRecord.account.accountNumber,
+					interestRatePa: null,
+					createdAt: updatedTransactionRecord.account.createdAt,
+					updatedAt: updatedTransactionRecord.account.updatedAt
+				},
+				category: updatedTransactionRecord.category
+					? {
+							id: updatedTransactionRecord.category.id,
+							name: updatedTransactionRecord.category.name,
+							flowType: 'EXPENSE' as const,
+							categoryType: updatedTransactionRecord.category.categoryType,
+							incomeType: null,
+							iconName: updatedTransactionRecord.category.iconName,
+							colorHex: updatedTransactionRecord.category.colorHex,
+							createdAt: updatedTransactionRecord.category.createdAt,
+							updatedAt: updatedTransactionRecord.category.updatedAt
+						}
+					: undefined,
+				createdAt: updatedTransactionRecord.createdAt,
+				updatedAt: updatedTransactionRecord.updatedAt
+			};
+		});
+	}
+
+	async deleteTransaction(transactionId: string): Promise<void> {
+		const currentUserId = await this.getResolvedUserId();
+
+		await prisma.$transaction(async (transactionClient) => {
+			const targetTransaction = await transactionClient.transaction.findFirst({
+				where: {
+					id: transactionId,
+					deletedAt: null,
+					createdBy: currentUserId
+				}
+			});
+
+			if (!targetTransaction) {
+				return;
+			}
+
+			const transactionAmount = Number(targetTransaction.amount);
+
+			if (targetTransaction.type === 'EXPENSE' || targetTransaction.type === 'DEBT_PAYMENT') {
+				await transactionClient.account.update({
+					where: { id: targetTransaction.accountId },
+					data: {
+						balance: { increment: transactionAmount }
+					}
+				});
+
+				if (targetTransaction.type === 'DEBT_PAYMENT' && targetTransaction.debtRecordId) {
+					const debtRecord = await transactionClient.debtRecord.findFirst({
+						where: {
+							id: targetTransaction.debtRecordId,
+							deletedAt: null,
+							createdBy: currentUserId
+						}
+					});
+
+					if (debtRecord) {
+						const restoredRemaining = Math.min(
+							Number(debtRecord.principalAmount),
+							Number(debtRecord.remainingAmount) + transactionAmount
+						);
+						const restoredStatus =
+							restoredRemaining >= Number(debtRecord.principalAmount) ? 'UNPAID' : 'PARTIAL';
+
+						await transactionClient.debtRecord.update({
+							where: { id: targetTransaction.debtRecordId },
+							data: {
+								remainingAmount: restoredRemaining,
+								status: restoredStatus
+							}
+						});
+					}
+				}
+			} else if (targetTransaction.type === 'INCOME') {
+				await transactionClient.account.update({
+					where: { id: targetTransaction.accountId },
+					data: {
+						balance: { decrement: transactionAmount }
+					}
+				});
+			} else if (targetTransaction.type === 'TRANSFER' && targetTransaction.toAccountId) {
+				await transactionClient.account.update({
+					where: { id: targetTransaction.accountId },
+					data: {
+						balance: { increment: transactionAmount }
+					}
+				});
+
+				await transactionClient.account.update({
+					where: { id: targetTransaction.toAccountId },
+					data: {
+						balance: { decrement: transactionAmount }
+					}
+				});
+			}
+
+			await transactionClient.transaction.update({
+				where: { id: transactionId },
+				data: { deletedAt: new Date() }
+			});
+		});
+	}
+
+	// Debts
+	async listDebtRecords(): Promise<DebtRecordEntity[]> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const debtRecords = await prisma.debtRecord.findMany({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId
+			},
+			orderBy: { createdAt: 'desc' }
+		});
+
+		return debtRecords.map((debtRecord) => ({
+			id: debtRecord.id,
+			creditorName: debtRecord.creditorName,
+			principalAmount: Number(debtRecord.principalAmount),
+			remainingAmount: Number(debtRecord.remainingAmount),
+			dueDate: debtRecord.dueDate,
+			status: debtRecord.status,
+			notes: debtRecord.notes,
+			createdAt: debtRecord.createdAt,
+			updatedAt: debtRecord.updatedAt
+		}));
+	}
+
+	async getDebtRecordById(debtId: string): Promise<DebtRecordEntity | null> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const foundDebt = await prisma.debtRecord.findFirst({
+			where: {
+				id: debtId,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (!foundDebt) {
+			return null;
+		}
+
+		return {
+			id: foundDebt.id,
+			creditorName: foundDebt.creditorName,
+			principalAmount: Number(foundDebt.principalAmount),
+			remainingAmount: Number(foundDebt.remainingAmount),
+			dueDate: foundDebt.dueDate,
+			status: foundDebt.status,
+			notes: foundDebt.notes,
+			createdAt: foundDebt.createdAt,
+			updatedAt: foundDebt.updatedAt
+		};
+	}
+
+	async createDebtRecord(debtCreationData: CreateDebtRecordDTO): Promise<DebtRecordEntity> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const determinedStatus =
+			debtCreationData.remainingAmount <= 0
+				? 'PAID'
+				: debtCreationData.remainingAmount < debtCreationData.principalAmount
+					? 'PARTIAL'
+					: 'UNPAID';
+
+		const createdDebtRecord = await prisma.debtRecord.create({
+			data: {
+				creditorName: debtCreationData.creditorName,
+				principalAmount: debtCreationData.principalAmount,
+				remainingAmount: debtCreationData.remainingAmount,
+				dueDate: debtCreationData.dueDate ? new Date(debtCreationData.dueDate) : null,
+				status: determinedStatus,
+				notes: debtCreationData.notes || null,
+				createdBy: currentUserId
+			}
+		});
+
+		return {
+			id: createdDebtRecord.id,
+			creditorName: createdDebtRecord.creditorName,
+			principalAmount: Number(createdDebtRecord.principalAmount),
+			remainingAmount: Number(createdDebtRecord.remainingAmount),
+			dueDate: createdDebtRecord.dueDate,
+			status: createdDebtRecord.status,
+			notes: createdDebtRecord.notes,
+			createdAt: createdDebtRecord.createdAt,
+			updatedAt: createdDebtRecord.updatedAt
+		};
+	}
+
+	async recordDebtPayment(
+		paymentData: RecordDebtPaymentDTO,
+		receiptPath?: string | null
+	): Promise<TransactionEntity> {
+		const debtRecord = await this.getDebtRecordById(paymentData.debtRecordId);
+		if (!debtRecord) {
+			throw new Error(`Catatan utang dengan ID ${paymentData.debtRecordId} tidak ditemukan.`);
+		}
+
+		return await this.createTransaction(
+			{
+				type: 'DEBT_PAYMENT',
+				amount: paymentData.paymentAmount,
+				accountId: paymentData.accountId,
+				debtRecordId: debtRecord.id,
+				transactionDate: paymentData.paymentDate,
+				description: `Cicilan utang kepada ${debtRecord.creditorName}${paymentData.notes ? ` (${paymentData.notes})` : ''}`
+			},
+			receiptPath
+		);
+	}
+
+	async deleteDebtRecord(debtId: string): Promise<void> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const targetDebtRecord = await prisma.debtRecord.findFirst({
+			where: {
+				id: debtId,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (!targetDebtRecord) {
+			return;
+		}
+
+		const relatedPaymentsCount = await prisma.transaction.count({
+			where: {
+				debtRecordId: debtId,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (relatedPaymentsCount > 0) {
+			throw new Error(
+				`Catatan utang tidak dapat dihapus karena sudah memiliki ${relatedPaymentsCount} riwayat transaksi pembayaran cicilan. Hapus transaksi cicilan terkait terlebih dahulu.`
+			);
+		}
+
+		if (Number(targetDebtRecord.remainingAmount) < Number(targetDebtRecord.principalAmount)) {
+			throw new Error(
+				'Catatan utang tidak dapat dihapus karena sudah ada pembayaran yang tercatat pada pinjaman ini.'
+			);
+		}
+
+		await prisma.debtRecord.update({
+			where: { id: debtId },
+			data: { deletedAt: new Date() }
+		});
+	}
+
+	// Dashboard Aggregation
+	async getDashboardMetrics(periodKey: string): Promise<DashboardMetricsSummary> {
+		const currentUserId = await this.getResolvedUserId();
+		const accountEntities = await this.listAccounts();
+
+		const netWorth = accountEntities.reduce(
+			(runningTotal, accountEntity) => runningTotal + accountEntity.balance,
+			0
+		);
+
+		const mainAccount =
+			accountEntities.find((accountEntity) => accountEntity.type === 'REGULAR') ||
+			accountEntities[0];
+
+		const totalSavings = accountEntities
+			.filter((accountEntity) => accountEntity.type === 'SAVINGS')
+			.reduce((runningTotal, accountEntity) => runningTotal + accountEntity.balance, 0);
+
+		const { startDateTime, endDateTime } = parsePeriodDateRange(periodKey);
+
+		const monthlyTransactions = await prisma.transaction.findMany({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId,
+				transactionDate: {
+					gte: startDateTime,
+					lte: endDateTime
+				}
+			},
+			select: {
+				type: true,
+				amount: true
+			}
+		});
+
+		let monthlyIncome = 0;
+		let monthlyExpense = 0;
+
+		for (const transactionRecord of monthlyTransactions) {
+			const transactionAmount = Number(transactionRecord.amount);
+			if (transactionRecord.type === 'INCOME') {
+				monthlyIncome += transactionAmount;
+			} else if (
+				transactionRecord.type === 'EXPENSE' ||
+				transactionRecord.type === 'DEBT_PAYMENT'
+			) {
+				monthlyExpense += transactionAmount;
+			}
+		}
+
+		const activeDebtRecords = await prisma.debtRecord.findMany({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId,
+				status: { not: 'PAID' }
+			}
+		});
+
+		const totalRemainingDebt = activeDebtRecords.reduce(
+			(runningTotal, debtRecord) => runningTotal + Number(debtRecord.remainingAmount),
+			0
+		);
+
+		const recentTransactionRecords = await prisma.transaction.findMany({
+			where: {
+				deletedAt: null,
+				createdBy: currentUserId
+			},
+			include: {
+				account: true,
+				category: true
+			},
+			orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }],
+			take: 6
+		});
+
+		const recentTransactions: TransactionEntity[] = recentTransactionRecords.map(
+			(transactionRecord) => ({
+				id: transactionRecord.id,
+				accountId: transactionRecord.accountId,
+				toAccountId: transactionRecord.toAccountId,
+				categoryId: transactionRecord.categoryId,
+				debtRecordId: transactionRecord.debtRecordId,
+				type: transactionRecord.type,
+				amount: Number(transactionRecord.amount),
+				transactionDate: transactionRecord.transactionDate,
+				description: transactionRecord.description,
+				receiptPath: transactionRecord.receiptPath,
+				account: {
+					id: transactionRecord.account.id,
+					name: transactionRecord.account.name,
+					type: transactionRecord.account.type,
+					balance: Number(transactionRecord.account.balance),
+					accountNumber: transactionRecord.account.accountNumber,
+					interestRatePa: null,
+					createdAt: transactionRecord.account.createdAt,
+					updatedAt: transactionRecord.account.updatedAt
+				},
+				category: transactionRecord.category
+					? {
+							id: transactionRecord.category.id,
+							name: transactionRecord.category.name,
+							flowType: 'EXPENSE' as const,
+							categoryType: transactionRecord.category.categoryType,
+							incomeType: null,
+							iconName: transactionRecord.category.iconName,
+							colorHex: transactionRecord.category.colorHex,
+							createdAt: transactionRecord.category.createdAt,
+							updatedAt: transactionRecord.category.updatedAt
+						}
+					: undefined,
+				createdAt: transactionRecord.createdAt,
+				updatedAt: transactionRecord.updatedAt
+			})
+		);
+
+		const budgetAllocations = await this.listBudgetAllocations(periodKey);
+
+		return {
+			netWorth,
+			monthlyIncome,
+			monthlyExpense,
+			monthlySurplus: monthlyIncome - monthlyExpense,
+			mainAccountBalance: mainAccount ? mainAccount.balance : 0,
+			totalSavings,
+			activeDebtsCount: activeDebtRecords.length,
+			totalRemainingDebt,
+			autoSweepTargetAccountName: null,
+			recentTransactions,
+			budgetAllocations
+		};
+	}
+}

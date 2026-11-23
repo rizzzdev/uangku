@@ -10,7 +10,8 @@ build/
 
 # Prisma generated
 src/lib/db/generated/
-uploads/
+# Uploads Storage
+/uploads/
 
 # OS
 .DS_Store

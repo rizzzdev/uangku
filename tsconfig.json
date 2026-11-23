@@ -3,7 +3,7 @@
 	"compilerOptions": {
 		"strict": true,
 		"skipLibCheck": true,
-		"types": ["$app/types", "node"],
+		"types": ["$app/types", "node", "@sveltejs/kit"],
 		"paths": {
 			"#lib": ["./src/lib"],
 			"#lib/*": ["./src/lib/*"]

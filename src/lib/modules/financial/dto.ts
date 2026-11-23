@@ -1,13 +1,13 @@
 import type { z } from 'zod';
 import type {
-  createAccountSchema,
-  createBudgetAllocationSchema,
-  createBudgetCategorySchema,
-  createBudgetPeriodSchema,
-  createDebtRecordSchema,
-  createTransactionSchema,
-  recordDebtPaymentSchema,
-  updateBudgetCategorySchema
+	createAccountSchema,
+	createBudgetAllocationSchema,
+	createBudgetCategorySchema,
+	createBudgetPeriodSchema,
+	createDebtRecordSchema,
+	createTransactionSchema,
+	recordDebtPaymentSchema,
+	updateBudgetCategorySchema
 } from './validator';
 
 export type CreateTransactionDTO = z.infer<typeof createTransactionSchema>;
@@ -20,18 +20,18 @@ export type CreateBudgetCategoryDTO = z.infer<typeof createBudgetCategorySchema>
 export type UpdateBudgetCategoryDTO = z.infer<typeof updateBudgetCategorySchema>;
 
 export interface TransactionFilterDTO {
-  periodMonth?: string; // Format: "YYYY-MM"
-  type?: string;
-  categoryId?: string;
-  accountId?: string;
-  searchQuery?: string;
-  page?: number;
-  limit?: number;
+	periodMonth?: string; // Format: "YYYY-MM"
+	type?: string;
+	categoryId?: string;
+	accountId?: string;
+	searchQuery?: string;
+	page?: number;
+	limit?: number;
 }
 
 export interface PaginatedResult<T> {
-  data: T[];
-  totalRecords: number;
-  currentPage: number;
-  recordsPerPage: number;
+	data: T[];
+	totalRecords: number;
+	currentPage: number;
+	recordsPerPage: number;
 }

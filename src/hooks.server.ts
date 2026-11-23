@@ -87,15 +87,29 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.session = null;
 	}
 
-	// Fallback for prototype preview when not logged in
+	const isPublicRoute =
+		requestPath.startsWith('/auth/login') ||
+		requestPath.startsWith('/auth/register') ||
+		requestPath.startsWith('/api/health') ||
+		requestPath.startsWith('/uploads');
+
+	// If user is not authenticated and accessing a protected route, redirect to login
+	if (!resolvedUserId && !isPublicRoute) {
+		return new Response(null, {
+			status: 303,
+			headers: { Location: '/auth/login' }
+		});
+	}
+
+	// If user is already authenticated and accessing login or register, redirect to dashboard
 	if (
-		!resolvedUserId &&
-		!requestPath.startsWith('/auth/login') &&
-		!requestPath.startsWith('/auth/register') &&
-		!requestPath.startsWith('/api/health')
+		resolvedUserId &&
+		(requestPath === '/auth/login' || requestPath === '/auth/register')
 	) {
-		const defaultSeedUser = await container.authService.getDefaultSeedUser();
-		resolvedUserId = defaultSeedUser.id;
+		return new Response(null, {
+			status: 303,
+			headers: { Location: '/dashboard' }
+		});
 	}
 
 	const response = await userContextStorage.run(

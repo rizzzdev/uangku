@@ -65,11 +65,11 @@
 	function openCreateModal(): void {
 		editingCategoryId = null;
 		nameInput = '';
-		flowTypeInput = 'EXPENSE';
+		flowTypeInput = activeTab === 'INCOME' ? 'INCOME' : 'EXPENSE';
 		categoryTypeInput = 'MANDATORY';
 		incomeTypeInput = 'FIXED';
-		iconNameInput = 'shopping_bag';
-		colorHexInput = '#C9A96A';
+		iconNameInput = flowTypeInput === 'INCOME' ? 'payments' : 'shopping_bag';
+		colorHexInput = flowTypeInput === 'INCOME' ? '#6FCF97' : '#C9A96A';
 		nameErrorMessage = '';
 		isAddEditModalOpen = true;
 	}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Button, Icon, Input, Select, type SelectOptionItem } from '../atoms';
+	import { Button, CurrencyInput, Icon, Input, Select, type SelectOptionItem } from '../atoms';
 	import { FormField, ModalDialog } from '../molecules';
 	import type { TransactionItemView } from './organisms.types';
 
@@ -227,15 +227,13 @@
 				<input type="hidden" name="transactionId" value={editTransaction.id} />
 			{/if}
 
-			<!-- Baris 1: Nominal (Rp) & Tanggal Transaksi (Sejajar 1 Baris) -->
+			<!-- Baris 1: Nominal & Tanggal Transaksi (Sejajar 1 Baris) -->
 			<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
-				<FormField label="Nominal (Rp)" htmlFor="quick-amount" required={true}>
-					<Input
+				<FormField label="Nominal Transaksi" htmlFor="quick-amount" required={true}>
+					<CurrencyInput
 						id="quick-amount"
 						name="amount"
-						type="number"
-						step="1000"
-						placeholder="mis. 50000"
+						placeholder="50.000"
 						bind:value={amountInput}
 						required={true}
 						errorMessage={amountErrorMessage}

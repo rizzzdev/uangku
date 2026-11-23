@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { enhance } from '$app/forms';
-	import { Button, Card, Icon, Input, Select } from '#lib/components/atoms';
+	import { Button, Card, CurrencyInput, Icon, Input, Select } from '#lib/components/atoms';
 	import { FormField, ModalDialog } from '#lib/components/molecules';
 	import { BudgetAllocationGrid } from '#lib/components/organisms';
 	import type { ActionData, PageProps } from './$types';
@@ -18,11 +18,49 @@
 	let amountError = $state('');
 
 	// Form State for Period & Auto-Sweep
+	let periodKeyInput = $state('');
+	let periodTargetIncomeFix = $state('');
+	let periodTargetIncomePot = $state('');
 	let selectedAutoSweepAccountId = $state('');
 
+	function syncPeriodFormWithData(): void {
+		periodKeyInput = data.selectedPeriodKey;
+		if (data.currentPeriod) {
+			periodTargetIncomeFix = String(data.currentPeriod.targetIncomeFix);
+			periodTargetIncomePot = String(data.currentPeriod.targetIncomePot);
+			selectedAutoSweepAccountId = data.currentPeriod.autoSweepAccountId || '';
+		} else {
+			periodTargetIncomeFix = '0';
+			periodTargetIncomePot = '0';
+			selectedAutoSweepAccountId = '';
+		}
+	}
+
 	$effect(() => {
-		selectedAutoSweepAccountId = data.currentPeriod?.autoSweepAccountId || '';
+		syncPeriodFormWithData();
 	});
+
+	function openPeriodDialog(): void {
+		syncPeriodFormWithData();
+		isPeriodModalOpen = true;
+	}
+
+	function handlePeriodKeyChange(event: Event): void {
+		const targetElement = event.currentTarget as HTMLInputElement;
+		const chosenKey = targetElement.value;
+		periodKeyInput = chosenKey;
+
+		const matchedPeriod = data.allPeriods.find((period) => period.periodKey === chosenKey);
+		if (matchedPeriod) {
+			periodTargetIncomeFix = String(matchedPeriod.targetIncomeFix);
+			periodTargetIncomePot = String(matchedPeriod.targetIncomePot);
+			selectedAutoSweepAccountId = matchedPeriod.autoSweepAccountId || '';
+		} else {
+			periodTargetIncomeFix = '0';
+			periodTargetIncomePot = '0';
+			selectedAutoSweepAccountId = '';
+		}
+	}
 
 	const currentSweepTargetAccount = $derived(
 		data.currentPeriod?.autoSweepAccountId
@@ -86,7 +124,7 @@
 		<div class="flex items-center gap-2">
 			<Button
 				variant="secondary"
-				onclick={() => (isPeriodModalOpen = true)}
+				onclick={openPeriodDialog}
 				className="text-xs py-2.5"
 			>
 				<Icon name="tune" size={16} />
@@ -221,13 +259,11 @@
 				/>
 			</FormField>
 
-			<FormField label="Nominal Kuota Bulanan (Rp)" htmlFor="alloc-amount" required={true}>
-				<Input
+			<FormField label="Nominal Kuota Bulanan" htmlFor="alloc-amount" required={true}>
+				<CurrencyInput
 					id="alloc-amount"
 					name="allocatedAmount"
-					type="number"
-					step="10000"
-					placeholder="mis. 1500000"
+					placeholder="1.500.000"
 					bind:value={allocatedAmountInput}
 					required={true}
 					errorMessage={amountError}
@@ -265,10 +301,13 @@
 			action="?/createPeriod"
 			use:enhance={() => {
 				isSubmitting = true;
-				return async ({ update }) => {
+				return async ({ result, update }) => {
 					await update();
 					isSubmitting = false;
 					isPeriodModalOpen = false;
+					if (result.type === 'success' && periodKeyInput !== data.selectedPeriodKey) {
+						goto(`/budgets?period=${periodKeyInput}`);
+					}
 				};
 			}}
 			class="space-y-4"
@@ -278,19 +317,19 @@
 					id="target-period-key"
 					name="periodKey"
 					type="month"
-					value={data.selectedPeriodKey}
+					bind:value={periodKeyInput}
+					oninput={handlePeriodKeyChange}
 					required={true}
 				/>
 			</FormField>
 
 			<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
 				<FormField label="Pemasukan Tetap (Gaji)" htmlFor="target-income-fix" required={true}>
-					<Input
+					<CurrencyInput
 						id="target-income-fix"
 						name="targetIncomeFix"
-						type="number"
-						step="100000"
-						value={data.currentPeriod?.targetIncomeFix || 12500000}
+						placeholder="0"
+						bind:value={periodTargetIncomeFix}
 						required={true}
 					/>
 				</FormField>
@@ -300,12 +339,11 @@
 					htmlFor="target-income-pot"
 					required={true}
 				>
-					<Input
+					<CurrencyInput
 						id="target-income-pot"
 						name="targetIncomePot"
-						type="number"
-						step="100000"
-						value={data.currentPeriod?.targetIncomePot || 3500000}
+						placeholder="0"
+						bind:value={periodTargetIncomePot}
 						required={true}
 					/>
 				</FormField>

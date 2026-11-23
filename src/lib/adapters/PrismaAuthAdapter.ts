@@ -108,57 +108,91 @@ export class PrismaAuthAdapter implements AuthPort {
 		const initialCategories = [
 			{
 				name: 'Makan & Minum',
+				flowType: 'EXPENSE' as const,
 				categoryType: 'MANDATORY' as const,
+				incomeType: null,
 				iconName: 'restaurant',
 				colorHex: '#EF4444'
 			},
 			{
 				name: 'Tempat Tinggal / Kost',
+				flowType: 'EXPENSE' as const,
 				categoryType: 'MANDATORY' as const,
+				incomeType: null,
 				iconName: 'home',
 				colorHex: '#F97316'
 			},
 			{
 				name: 'Bahan Bakar & Transport',
+				flowType: 'EXPENSE' as const,
 				categoryType: 'MANDATORY' as const,
+				incomeType: null,
 				iconName: 'directions_car',
 				colorHex: '#EAB308'
 			},
 			{
 				name: 'Tagihan & Utilitas',
+				flowType: 'EXPENSE' as const,
 				categoryType: 'MANDATORY' as const,
+				incomeType: null,
 				iconName: 'receipt_long',
 				colorHex: '#84CC16'
 			},
 			{
 				name: 'Dana Darurat Bulanan',
+				flowType: 'EXPENSE' as const,
 				categoryType: 'MANDATORY' as const,
+				incomeType: null,
 				iconName: 'shield',
 				colorHex: '#10B981'
 			},
 			{
 				name: 'Belanja & Jajan',
+				flowType: 'EXPENSE' as const,
 				categoryType: 'OPTIONAL' as const,
+				incomeType: null,
 				iconName: 'shopping_bag',
 				colorHex: '#06B6D4'
 			},
 			{
 				name: 'Buku & Pembelajaran',
+				flowType: 'EXPENSE' as const,
 				categoryType: 'OPTIONAL' as const,
+				incomeType: null,
 				iconName: 'menu_book',
 				colorHex: '#6366F1'
 			},
 			{
 				name: 'Langganan AI & Software',
+				flowType: 'EXPENSE' as const,
 				categoryType: 'OPTIONAL' as const,
+				incomeType: null,
 				iconName: 'smart_toy',
 				colorHex: '#8B5CF6'
 			},
 			{
 				name: 'Donasi & Sosial',
+				flowType: 'EXPENSE' as const,
 				categoryType: 'OPTIONAL' as const,
+				incomeType: null,
 				iconName: 'volunteer_activism',
 				colorHex: '#EC4899'
+			},
+			{
+				name: 'Gaji Bulanan',
+				flowType: 'INCOME' as const,
+				categoryType: 'MANDATORY' as const,
+				incomeType: 'FIXED' as const,
+				iconName: 'payments',
+				colorHex: '#10B981'
+			},
+			{
+				name: 'Freelance & Side Project',
+				flowType: 'INCOME' as const,
+				categoryType: 'OPTIONAL' as const,
+				incomeType: 'VARIABLE' as const,
+				iconName: 'terminal',
+				colorHex: '#3B82F6'
 			}
 		];
 
@@ -166,7 +200,9 @@ export class PrismaAuthAdapter implements AuthPort {
 			await prisma.budgetCategory.create({
 				data: {
 					name: categoryItem.name,
+					flowType: categoryItem.flowType,
 					categoryType: categoryItem.categoryType,
+					incomeType: categoryItem.incomeType,
 					iconName: categoryItem.iconName,
 					colorHex: categoryItem.colorHex,
 					createdBy: createdUser.id

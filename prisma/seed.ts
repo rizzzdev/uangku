@@ -17,7 +17,9 @@ const SEED_CATEGORIES = [
 	{
 		id: '55555555-5555-5555-5555-555555555501',
 		name: 'Makan & Minum',
+		flowType: 'EXPENSE' as const,
 		categoryType: 'MANDATORY' as const,
+		incomeType: null,
 		iconName: 'restaurant',
 		colorHex: '#EF4444',
 		allocationAmount: 1800000
@@ -25,7 +27,9 @@ const SEED_CATEGORIES = [
 	{
 		id: '55555555-5555-5555-5555-555555555502',
 		name: 'Tempat Tinggal / Kost',
+		flowType: 'EXPENSE' as const,
 		categoryType: 'MANDATORY' as const,
+		incomeType: null,
 		iconName: 'home',
 		colorHex: '#F97316',
 		allocationAmount: 1500000
@@ -33,7 +37,9 @@ const SEED_CATEGORIES = [
 	{
 		id: '55555555-5555-5555-5555-555555555503',
 		name: 'Bahan Bakar & Transport',
+		flowType: 'EXPENSE' as const,
 		categoryType: 'MANDATORY' as const,
+		incomeType: null,
 		iconName: 'directions_car',
 		colorHex: '#EAB308',
 		allocationAmount: 600000
@@ -41,7 +47,9 @@ const SEED_CATEGORIES = [
 	{
 		id: '55555555-5555-5555-5555-555555555504',
 		name: 'Tagihan & Utilitas',
+		flowType: 'EXPENSE' as const,
 		categoryType: 'MANDATORY' as const,
+		incomeType: null,
 		iconName: 'receipt_long',
 		colorHex: '#84CC16',
 		allocationAmount: 400000
@@ -49,7 +57,9 @@ const SEED_CATEGORIES = [
 	{
 		id: '55555555-5555-5555-5555-555555555505',
 		name: 'Dana Darurat Bulanan',
+		flowType: 'EXPENSE' as const,
 		categoryType: 'MANDATORY' as const,
+		incomeType: null,
 		iconName: 'shield',
 		colorHex: '#10B981',
 		allocationAmount: 1000000
@@ -57,7 +67,9 @@ const SEED_CATEGORIES = [
 	{
 		id: '55555555-5555-5555-5555-555555555506',
 		name: 'Belanja & Jajan',
+		flowType: 'EXPENSE' as const,
 		categoryType: 'OPTIONAL' as const,
+		incomeType: null,
 		iconName: 'shopping_bag',
 		colorHex: '#06B6D4',
 		allocationAmount: 500000
@@ -65,7 +77,9 @@ const SEED_CATEGORIES = [
 	{
 		id: '55555555-5555-5555-5555-555555555507',
 		name: 'Buku & Pembelajaran',
+		flowType: 'EXPENSE' as const,
 		categoryType: 'OPTIONAL' as const,
+		incomeType: null,
 		iconName: 'menu_book',
 		colorHex: '#6366F1',
 		allocationAmount: 300000
@@ -73,7 +87,9 @@ const SEED_CATEGORIES = [
 	{
 		id: '55555555-5555-5555-5555-555555555508',
 		name: 'Langganan AI & Software',
+		flowType: 'EXPENSE' as const,
 		categoryType: 'OPTIONAL' as const,
+		incomeType: null,
 		iconName: 'smart_toy',
 		colorHex: '#8B5CF6',
 		allocationAmount: 350000
@@ -81,14 +97,53 @@ const SEED_CATEGORIES = [
 	{
 		id: '55555555-5555-5555-5555-555555555509',
 		name: 'Donasi & Sosial',
+		flowType: 'EXPENSE' as const,
 		categoryType: 'OPTIONAL' as const,
+		incomeType: null,
 		iconName: 'volunteer_activism',
 		colorHex: '#EC4899',
 		allocationAmount: 200000
 	}
 ];
 
+const SEED_INCOME_CATEGORIES = [
+	{
+		id: '55555555-5555-5555-5555-555555555510',
+		name: 'Gaji Bulanan',
+		flowType: 'INCOME' as const,
+		categoryType: 'MANDATORY' as const,
+		incomeType: 'FIXED' as const,
+		iconName: 'payments',
+		colorHex: '#10B981'
+	},
+	{
+		id: '55555555-5555-5555-5555-555555555511',
+		name: 'Freelance & Side Project',
+		flowType: 'INCOME' as const,
+		categoryType: 'OPTIONAL' as const,
+		incomeType: 'VARIABLE' as const,
+		iconName: 'terminal',
+		colorHex: '#3B82F6'
+	},
+	{
+		id: '55555555-5555-5555-5555-555555555512',
+		name: 'Dividen & Investasi',
+		flowType: 'INCOME' as const,
+		categoryType: 'OPTIONAL' as const,
+		incomeType: 'VARIABLE' as const,
+		iconName: 'trending_up',
+		colorHex: '#F59E0B'
+	}
+];
+
 async function seedDatabase(): Promise<void> {
+	if (process.env.NODE_ENV === 'production') {
+		console.log(
+			'ℹ️ Environment produksi terdeteksi: Melewatkan seeding database dummy. Basis data dimulai dari kosongan.'
+		);
+		return;
+	}
+
 	console.log('🌱 Memulai proses database seeding idempotent...');
 
 	// 1. Seed User Admin
@@ -167,13 +222,15 @@ async function seedDatabase(): Promise<void> {
 			periodKey: SEED_PERIOD_KEY,
 			targetIncomeFix: 7000000,
 			targetIncomePot: 1500000,
+			autoSweepAccountId: '22222222-2222-2222-2222-222222222223',
 			notes: 'Alokasi bulanan November 2026',
 			createdBy: SEED_USER_ID
 		},
 		update: {
 			periodKey: SEED_PERIOD_KEY,
 			targetIncomeFix: 7000000,
-			targetIncomePot: 1500000
+			targetIncomePot: 1500000,
+			autoSweepAccountId: '22222222-2222-2222-2222-222222222223'
 		}
 	});
 	console.log(`✅ Periode Anggaran berhasil di-seed: ${seededPeriod.periodKey}`);
@@ -184,14 +241,18 @@ async function seedDatabase(): Promise<void> {
 			create: {
 				id: categoryItem.id,
 				name: categoryItem.name,
+				flowType: categoryItem.flowType,
 				categoryType: categoryItem.categoryType,
+				incomeType: categoryItem.incomeType,
 				iconName: categoryItem.iconName,
 				colorHex: categoryItem.colorHex,
 				createdBy: SEED_USER_ID
 			},
 			update: {
 				name: categoryItem.name,
+				flowType: categoryItem.flowType,
 				categoryType: categoryItem.categoryType,
+				incomeType: categoryItem.incomeType,
 				iconName: categoryItem.iconName,
 				colorHex: categoryItem.colorHex
 			}
@@ -212,7 +273,33 @@ async function seedDatabase(): Promise<void> {
 			}
 		});
 	}
-	console.log(`✅ ${SEED_CATEGORIES.length} Kategori & Alokasi Anggaran berhasil di-seed.`);
+
+	for (const incomeCategoryItem of SEED_INCOME_CATEGORIES) {
+		await prisma.budgetCategory.upsert({
+			where: { id: incomeCategoryItem.id },
+			create: {
+				id: incomeCategoryItem.id,
+				name: incomeCategoryItem.name,
+				flowType: incomeCategoryItem.flowType,
+				categoryType: incomeCategoryItem.categoryType,
+				incomeType: incomeCategoryItem.incomeType,
+				iconName: incomeCategoryItem.iconName,
+				colorHex: incomeCategoryItem.colorHex,
+				createdBy: SEED_USER_ID
+			},
+			update: {
+				name: incomeCategoryItem.name,
+				flowType: incomeCategoryItem.flowType,
+				categoryType: incomeCategoryItem.categoryType,
+				incomeType: incomeCategoryItem.incomeType,
+				iconName: incomeCategoryItem.iconName,
+				colorHex: incomeCategoryItem.colorHex
+			}
+		});
+	}
+	console.log(
+		`✅ ${SEED_CATEGORIES.length} Kategori Pengeluaran & ${SEED_INCOME_CATEGORIES.length} Kategori Pemasukan berhasil di-seed.`
+	);
 
 	// 4. Seed Debt Record
 	const seededDebt = await prisma.debtRecord.upsert({
@@ -243,7 +330,7 @@ async function seedDatabase(): Promise<void> {
 		{
 			id: '66666666-6666-6666-6666-666666666601',
 			accountId: SEED_REGULAR_ACCOUNT_ID,
-			categoryId: null,
+			categoryId: '55555555-5555-5555-5555-555555555510',
 			debtRecordId: null,
 			type: 'INCOME' as const,
 			amount: 7000000,

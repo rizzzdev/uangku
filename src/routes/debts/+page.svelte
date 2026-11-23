@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Button, Card, Icon, Input, Select } from '#lib/components/atoms';
+	import { Button, Card, CurrencyInput, Icon, Input, Select } from '#lib/components/atoms';
 	import { EmptyStateAlert, FormField, ModalDialog } from '#lib/components/molecules';
 	import { DebtCardGrid, type DebtCardItem } from '#lib/components/organisms';
 	import type { ActionData, PageProps } from './$types';
@@ -233,13 +233,11 @@
 			</FormField>
 
 			<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
-				<FormField label="Pokok Pinjaman (Rp)" htmlFor="debt-principal" required={true}>
-					<Input
+				<FormField label="Pokok Pinjaman" htmlFor="debt-principal" required={true}>
+					<CurrencyInput
 						id="debt-principal"
 						name="principalAmount"
-						type="number"
-						step="10000"
-						placeholder="mis. 5000000"
+						placeholder="5.000.000"
 						bind:value={principalAmount}
 						required={true}
 						errorMessage={principalError}
@@ -248,12 +246,10 @@
 					/>
 				</FormField>
 
-				<FormField label="Sisa Utang Saat Ini (Rp)" htmlFor="debt-remaining">
-					<Input
+				<FormField label="Sisa Utang Saat Ini" htmlFor="debt-remaining">
+					<CurrencyInput
 						id="debt-remaining"
 						name="remainingAmount"
-						type="number"
-						step="10000"
 						placeholder="Samakan jika baru pinjam"
 						bind:value={remainingAmount}
 					/>
@@ -327,12 +323,11 @@
 
 			<!-- Baris 1: Nominal & Tanggal Pembayaran Sejajar (Sama seperti di /transactions) -->
 			<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
-				<FormField label="Nominal Pembayaran (Rp)" htmlFor="pay-amount" required={true}>
-					<Input
+				<FormField label="Nominal Pembayaran" htmlFor="pay-amount" required={true}>
+					<CurrencyInput
 						id="pay-amount"
 						name="paymentAmount"
-						type="number"
-						step="10000"
+						placeholder="0"
 						bind:value={paymentAmount}
 						required={true}
 						errorMessage={paymentError}

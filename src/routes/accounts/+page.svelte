@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Badge, Button, Card, Icon, Input, Select } from '#lib/components/atoms';
+	import { Badge, Button, Card, CurrencyInput, Icon, Input, Select } from '#lib/components/atoms';
 	import { EmptyStateAlert, FormField, ModalDialog } from '#lib/components/molecules';
 	import type { ActionData, PageProps } from './$types';
 
@@ -250,12 +250,10 @@
 					/>
 				</FormField>
 
-				<FormField label="Saldo Awal (Rp)" htmlFor="new-account-balance" required={true}>
-					<Input
+				<FormField label="Saldo Awal" htmlFor="new-account-balance" required={true}>
+					<CurrencyInput
 						id="new-account-balance"
 						name="balance"
-						type="number"
-						step="1000"
 						placeholder="0"
 						bind:value={initialBalance}
 						required={true}
@@ -283,7 +281,7 @@
 							id="new-account-rate"
 							name="interestRatePa"
 							type="number"
-							step="0.1"
+							step="any"
 							placeholder="2.5"
 							bind:value={interestRatePa}
 						/>

@@ -17,6 +17,11 @@ generator localClient {
 // ENUMS (Database: English, UI: Indonesian)
 // ==========================================
 
+enum CategoryFlowType {
+  INCOME
+  EXPENSE
+}
+
 enum IncomeType {
   FIXED        // Pemasukan Tetap (misal: Gaji)
   VARIABLE     // Pemasukan Variabel / Potensial (misal: Project, Jastip)
@@ -112,6 +117,7 @@ model Account {
 
   transactions     Transaction[] @relation("AccountTransactions")
   transfersTo      Transaction[] @relation("TransferToAccount")
+  budgetPeriodsAutoSweep BudgetPeriod[] @relation("BudgetPeriodAutoSweepAccount")
 
   @@index([deletedAt])
   @@map("accounts")
@@ -122,6 +128,7 @@ model BudgetPeriod {
   periodKey        String             @map("period_key") // Format: "YYYY-MM" (misal: "2026-11")
   targetIncomeFix  Decimal            @default(0.00) @map("target_income_fix") @db.Decimal(14, 2)
   targetIncomePot  Decimal            @default(0.00) @map("target_income_pot") @db.Decimal(14, 2)
+  autoSweepAccountId String?          @map("auto_sweep_account_id")
   notes            String?
 
   createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -131,6 +138,7 @@ model BudgetPeriod {
   updatedBy        String?            @map("updated_by")
   deletedBy        String?            @map("deleted_by")
 
+  autoSweepAccount Account?           @relation("BudgetPeriodAutoSweepAccount", fields: [autoSweepAccountId], references: [id], onDelete: SetNull)
   allocations      BudgetAllocation[]
 
   // Partial Unique Index:
@@ -142,7 +150,9 @@ model BudgetPeriod {
 model BudgetCategory {
   id               String              @id @default(uuid())
   name             String              // misal: "Makan", "Kost", "Bensin", "Buku"
+  flowType         CategoryFlowType    @default(EXPENSE) @map("flow_type")
   categoryType     ExpenseCategoryType @default(MANDATORY) @map("category_type")
+  incomeType       IncomeType?         @map("income_type")
   iconName         String              @default("category") @map("icon_name")
   colorHex         String              @default("#C9A96A") @map("color_hex")
 

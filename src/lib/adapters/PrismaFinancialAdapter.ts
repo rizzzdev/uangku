@@ -148,16 +148,13 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 
 	// Budget Categories
 	async listBudgetCategories(flowType?: CategoryFlowTypeEnum): Promise<BudgetCategoryEntity[]> {
-		if (flowType === 'INCOME') {
-			return [];
-		}
-
 		const currentUserId = await this.getResolvedUserId();
 
 		const categoryRecords = await prisma.budgetCategory.findMany({
 			where: {
 				deletedAt: null,
-				createdBy: currentUserId
+				createdBy: currentUserId,
+				...(flowType ? { flowType } : {})
 			},
 			orderBy: { createdAt: 'asc' }
 		});
@@ -165,9 +162,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		return categoryRecords.map((categoryRecord) => ({
 			id: categoryRecord.id,
 			name: categoryRecord.name,
-			flowType: 'EXPENSE' as const,
+			flowType: categoryRecord.flowType,
 			categoryType: categoryRecord.categoryType,
-			incomeType: null,
+			incomeType: categoryRecord.incomeType,
 			iconName: categoryRecord.iconName,
 			colorHex: categoryRecord.colorHex,
 			createdAt: categoryRecord.createdAt,
@@ -193,9 +190,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		return {
 			id: foundCategory.id,
 			name: foundCategory.name,
-			flowType: 'EXPENSE' as const,
+			flowType: foundCategory.flowType,
 			categoryType: foundCategory.categoryType,
-			incomeType: null,
+			incomeType: foundCategory.incomeType,
 			iconName: foundCategory.iconName,
 			colorHex: foundCategory.colorHex,
 			createdAt: foundCategory.createdAt,
@@ -211,7 +208,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		const createdCategoryRecord = await prisma.budgetCategory.create({
 			data: {
 				name: categoryCreationData.name,
+				flowType: categoryCreationData.flowType || 'EXPENSE',
 				categoryType: categoryCreationData.categoryType || 'MANDATORY',
+				incomeType: categoryCreationData.incomeType || null,
 				iconName: categoryCreationData.iconName || 'category',
 				colorHex: categoryCreationData.colorHex || '#C9A96A',
 				createdBy: currentUserId
@@ -221,9 +220,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		return {
 			id: createdCategoryRecord.id,
 			name: createdCategoryRecord.name,
-			flowType: 'EXPENSE' as const,
+			flowType: createdCategoryRecord.flowType,
 			categoryType: createdCategoryRecord.categoryType,
-			incomeType: null,
+			incomeType: createdCategoryRecord.incomeType,
 			iconName: createdCategoryRecord.iconName,
 			colorHex: createdCategoryRecord.colorHex,
 			createdAt: createdCategoryRecord.createdAt,
@@ -253,8 +252,12 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			where: { id: categoryId },
 			data: {
 				...(categoryUpdateData.name ? { name: categoryUpdateData.name } : {}),
+				...(categoryUpdateData.flowType ? { flowType: categoryUpdateData.flowType } : {}),
 				...(categoryUpdateData.categoryType
 					? { categoryType: categoryUpdateData.categoryType }
+					: {}),
+				...(categoryUpdateData.incomeType !== undefined
+					? { incomeType: categoryUpdateData.incomeType }
 					: {}),
 				...(categoryUpdateData.iconName ? { iconName: categoryUpdateData.iconName } : {}),
 				...(categoryUpdateData.colorHex ? { colorHex: categoryUpdateData.colorHex } : {})
@@ -264,9 +267,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		return {
 			id: updatedCategoryRecord.id,
 			name: updatedCategoryRecord.name,
-			flowType: 'EXPENSE' as const,
+			flowType: updatedCategoryRecord.flowType,
 			categoryType: updatedCategoryRecord.categoryType,
-			incomeType: null,
+			incomeType: updatedCategoryRecord.incomeType,
 			iconName: updatedCategoryRecord.iconName,
 			colorHex: updatedCategoryRecord.colorHex,
 			createdAt: updatedCategoryRecord.createdAt,
@@ -328,7 +331,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			periodKey: periodRecord.periodKey,
 			targetIncomeFix: Number(periodRecord.targetIncomeFix),
 			targetIncomePot: Number(periodRecord.targetIncomePot),
-			autoSweepAccountId: null,
+			autoSweepAccountId: periodRecord.autoSweepAccountId ?? null,
 			notes: periodRecord.notes,
 			createdAt: periodRecord.createdAt,
 			updatedAt: periodRecord.updatedAt
@@ -355,7 +358,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			periodKey: foundPeriod.periodKey,
 			targetIncomeFix: Number(foundPeriod.targetIncomeFix),
 			targetIncomePot: Number(foundPeriod.targetIncomePot),
-			autoSweepAccountId: null,
+			autoSweepAccountId: foundPeriod.autoSweepAccountId ?? null,
 			notes: foundPeriod.notes,
 			createdAt: foundPeriod.createdAt,
 			updatedAt: foundPeriod.updatedAt
@@ -379,6 +382,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				data: {
 					targetIncomeFix: periodCreationData.targetIncomeFix,
 					targetIncomePot: periodCreationData.targetIncomePot,
+					autoSweepAccountId: periodCreationData.autoSweepAccountId ?? null,
 					notes: periodCreationData.notes || null
 				}
 			});
@@ -388,7 +392,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				periodKey: updatedPeriodRecord.periodKey,
 				targetIncomeFix: Number(updatedPeriodRecord.targetIncomeFix),
 				targetIncomePot: Number(updatedPeriodRecord.targetIncomePot),
-				autoSweepAccountId: null,
+				autoSweepAccountId: updatedPeriodRecord.autoSweepAccountId ?? null,
 				notes: updatedPeriodRecord.notes,
 				createdAt: updatedPeriodRecord.createdAt,
 				updatedAt: updatedPeriodRecord.updatedAt
@@ -400,6 +404,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				periodKey: periodCreationData.periodKey,
 				targetIncomeFix: periodCreationData.targetIncomeFix,
 				targetIncomePot: periodCreationData.targetIncomePot,
+				autoSweepAccountId: periodCreationData.autoSweepAccountId ?? null,
 				notes: periodCreationData.notes || null,
 				createdBy: currentUserId
 			}
@@ -410,7 +415,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			periodKey: createdPeriodRecord.periodKey,
 			targetIncomeFix: Number(createdPeriodRecord.targetIncomeFix),
 			targetIncomePot: Number(createdPeriodRecord.targetIncomePot),
-			autoSweepAccountId: null,
+			autoSweepAccountId: createdPeriodRecord.autoSweepAccountId ?? null,
 			notes: createdPeriodRecord.notes,
 			createdAt: createdPeriodRecord.createdAt,
 			updatedAt: createdPeriodRecord.updatedAt
@@ -484,9 +489,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				category: {
 					id: allocationRecord.category.id,
 					name: allocationRecord.category.name,
-					flowType: 'EXPENSE' as const,
+					flowType: allocationRecord.category.flowType,
 					categoryType: allocationRecord.category.categoryType,
-					incomeType: null,
+					incomeType: allocationRecord.category.incomeType,
 					iconName: allocationRecord.category.iconName,
 					colorHex: allocationRecord.category.colorHex,
 					createdAt: allocationRecord.category.createdAt,
@@ -541,9 +546,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				category: {
 					id: updatedAllocationRecord.category.id,
 					name: updatedAllocationRecord.category.name,
-					flowType: 'EXPENSE' as const,
+					flowType: updatedAllocationRecord.category.flowType,
 					categoryType: updatedAllocationRecord.category.categoryType,
-					incomeType: null,
+					incomeType: updatedAllocationRecord.category.incomeType,
 					iconName: updatedAllocationRecord.category.iconName,
 					colorHex: updatedAllocationRecord.category.colorHex,
 					createdAt: updatedAllocationRecord.category.createdAt,
@@ -574,9 +579,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			category: {
 				id: createdAllocationRecord.category.id,
 				name: createdAllocationRecord.category.name,
-				flowType: 'EXPENSE' as const,
+				flowType: createdAllocationRecord.category.flowType,
 				categoryType: createdAllocationRecord.category.categoryType,
-				incomeType: null,
+				incomeType: createdAllocationRecord.category.incomeType,
 				iconName: createdAllocationRecord.category.iconName,
 				colorHex: createdAllocationRecord.category.colorHex,
 				createdAt: createdAllocationRecord.category.createdAt,
@@ -728,9 +733,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 					? {
 							id: transactionRecord.category.id,
 							name: transactionRecord.category.name,
-							flowType: 'EXPENSE' as const,
+							flowType: transactionRecord.category.flowType,
 							categoryType: transactionRecord.category.categoryType,
-							incomeType: null,
+							incomeType: transactionRecord.category.incomeType,
 							iconName: transactionRecord.category.iconName,
 							colorHex: transactionRecord.category.colorHex,
 							createdAt: transactionRecord.category.createdAt,
@@ -885,9 +890,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 					? {
 							id: createdTransactionRecord.category.id,
 							name: createdTransactionRecord.category.name,
-							flowType: 'EXPENSE' as const,
+							flowType: createdTransactionRecord.category.flowType,
 							categoryType: createdTransactionRecord.category.categoryType,
-							incomeType: null,
+							incomeType: createdTransactionRecord.category.incomeType,
 							iconName: createdTransactionRecord.category.iconName,
 							colorHex: createdTransactionRecord.category.colorHex,
 							createdAt: createdTransactionRecord.category.createdAt,
@@ -1116,9 +1121,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 					? {
 							id: updatedTransactionRecord.category.id,
 							name: updatedTransactionRecord.category.name,
-							flowType: 'EXPENSE' as const,
+							flowType: updatedTransactionRecord.category.flowType,
 							categoryType: updatedTransactionRecord.category.categoryType,
-							incomeType: null,
+							incomeType: updatedTransactionRecord.category.incomeType,
 							iconName: updatedTransactionRecord.category.iconName,
 							colorHex: updatedTransactionRecord.category.colorHex,
 							createdAt: updatedTransactionRecord.category.createdAt,
@@ -1466,9 +1471,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 					? {
 							id: transactionRecord.category.id,
 							name: transactionRecord.category.name,
-							flowType: 'EXPENSE' as const,
+							flowType: transactionRecord.category.flowType,
 							categoryType: transactionRecord.category.categoryType,
-							incomeType: null,
+							incomeType: transactionRecord.category.incomeType,
 							iconName: transactionRecord.category.iconName,
 							colorHex: transactionRecord.category.colorHex,
 							createdAt: transactionRecord.category.createdAt,

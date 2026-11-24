@@ -45,6 +45,16 @@
 		});
 	}
 
+	function hasReceipt(receiptPath?: string | null): boolean {
+		return Boolean(
+			receiptPath &&
+				typeof receiptPath === 'string' &&
+				receiptPath.trim().length > 0 &&
+				receiptPath.trim() !== 'null' &&
+				receiptPath.trim() !== 'undefined'
+		);
+	}
+
 	const typeConfigMap = {
 		INCOME: {
 			label: 'Pemasukan',
@@ -159,7 +169,7 @@
 										</div>
 										<div class="mt-0.5 flex items-center gap-1.5">
 											<Badge variant={config.badge} text={config.label} />
-											{#if transactionItem.receiptPath}
+											{#if hasReceipt(transactionItem.receiptPath)}
 												<button
 													type="button"
 													onclick={() =>
@@ -192,7 +202,7 @@
 							</td>
 							<td class="px-4 py-3 text-center">
 								<div class="flex flex-col items-center justify-center gap-1">
-									{#if transactionItem.receiptPath}
+									{#if hasReceipt(transactionItem.receiptPath)}
 										<button
 											type="button"
 											onclick={() =>
@@ -203,6 +213,13 @@
 										>
 											<Icon name="visibility" size={17} />
 										</button>
+									{:else if !onedit && !ondelete}
+										<span
+											class="inline-flex items-center justify-center rounded-lg p-1.5 text-[#5E5B66]/60 cursor-not-allowed select-none"
+											title="Tidak ada bukti struk"
+										>
+											<Icon name="visibility_off" size={17} />
+										</span>
 									{/if}
 
 									{#if onedit}
@@ -309,7 +326,7 @@
 						<div
 							class="flex flex-col items-center justify-center gap-1 border-l border-white/[0.08] pl-2.5"
 						>
-							{#if transactionItem.receiptPath}
+							{#if hasReceipt(transactionItem.receiptPath)}
 								<button
 									type="button"
 									onclick={() =>
@@ -320,6 +337,13 @@
 								>
 									<Icon name="visibility" size={16} />
 								</button>
+							{:else if !onedit && !ondelete}
+								<span
+									class="inline-flex items-center justify-center rounded-lg p-1.5 text-[#5E5B66]/60 cursor-not-allowed select-none"
+									title="Tidak ada bukti struk"
+								>
+									<Icon name="visibility_off" size={16} />
+								</span>
 							{/if}
 
 							{#if onedit}

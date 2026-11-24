@@ -1,12 +1,30 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { MetricCard, Card, Button, Icon, Badge, Input } from '#lib/components/atoms';
+	import { ModalDialog } from '#lib/components/molecules';
 	import { BudgetAllocationGrid, TransactionTable } from '#lib/components/organisms';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	let selectedPeriodKey = $state('');
+
+	// Receipt preview modal state
+	let isReceiptModalOpen = $state(false);
+	let selectedReceiptUrl = $state<string | null>(null);
+	let selectedReceiptDescription = $state('');
+
+	function handleViewReceipt(receiptUrl: string, transactionDescription: string): void {
+		selectedReceiptUrl = receiptUrl;
+		selectedReceiptDescription = transactionDescription;
+		isReceiptModalOpen = true;
+	}
+
+	function handleCloseReceiptModal(): void {
+		isReceiptModalOpen = false;
+		selectedReceiptUrl = null;
+		selectedReceiptDescription = '';
+	}
 
 	$effect(() => {
 		selectedPeriodKey = data.currentPeriodKey;
@@ -153,7 +171,10 @@
 			</div>
 
 			<Card className="p-4 sm:p-5">
-				<TransactionTable transactions={formattedTransactions} />
+				<TransactionTable
+					transactions={formattedTransactions}
+					onviewreceipt={handleViewReceipt}
+				/>
 			</Card>
 		</div>
 
@@ -204,4 +225,41 @@
 			</Card>
 		</div>
 	</div>
+
+	<!-- Receipt Image Preview Modal -->
+	<ModalDialog
+		isOpen={isReceiptModalOpen}
+		title="Bukti Struk Transaksi"
+		onclose={handleCloseReceiptModal}
+		maxWidthClass="max-w-xl"
+	>
+		<div class="space-y-4 p-4 sm:p-6">
+			<div class="flex items-center justify-between">
+				<span class="text-xs font-medium text-[#8E8B96]">{selectedReceiptDescription}</span>
+				{#if selectedReceiptUrl}
+					<a
+						href={selectedReceiptUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="inline-flex items-center gap-1.5 text-xs text-[#DFC18A] hover:underline"
+					>
+						<Icon name="open_in_new" size={14} />
+						<span>Buka Gambar Penuh</span>
+					</a>
+				{/if}
+			</div>
+
+			{#if selectedReceiptUrl}
+				<div
+					class="flex max-h-[65vh] items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black/40 p-2"
+				>
+					<img
+						src={selectedReceiptUrl}
+						alt="Bukti Struk Transaksi"
+						class="max-h-[60vh] w-auto max-w-full rounded-lg object-contain shadow-lg"
+					/>
+				</div>
+			{/if}
+		</div>
+	</ModalDialog>
 </div>

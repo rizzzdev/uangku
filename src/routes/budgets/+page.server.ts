@@ -10,14 +10,16 @@ import {
 
 export const load: PageServerLoad = async ({ url }) => {
 	const allPeriods = await container.financialService.getBudgetPeriods();
-	const selectedPeriodKey =
-		url.searchParams.get('period') || allPeriods[0]?.periodKey || '2026-11';
-	const currentPeriod =
-		(await container.financialService.getBudgetPeriodByKey(selectedPeriodKey)) || allPeriods[0];
+	const currentDate = new Date();
+	const defaultPeriodKey =
+		allPeriods[0]?.periodKey ||
+		`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`;
+	const selectedPeriodKey = url.searchParams.get('period') || defaultPeriodKey;
+	const currentPeriod = await container.financialService.getBudgetPeriodByKey(selectedPeriodKey);
 
-	const allocations = await container.financialService.getBudgetAllocations(
-		currentPeriod ? currentPeriod.id : selectedPeriodKey
-	);
+	const allocations = currentPeriod
+		? await container.financialService.getBudgetAllocations(currentPeriod.id)
+		: [];
 	const categories = await container.financialService.getBudgetCategories('EXPENSE');
 	const financialAccounts = await container.financialService.getAccounts();
 
@@ -132,6 +134,33 @@ export const actions: Actions = {
 				caughtError instanceof Error
 					? caughtError.message
 					: 'Gagal menghapus alokasi anggaran.';
+			return fail(400, { errorMessage: displayMessage });
+		}
+	},
+
+	copyFromPreviousPeriod: async ({ request }) => {
+		const formData = await request.formData();
+		const targetPeriodKey = String(formData.get('targetPeriodKey') || '').trim();
+		const sourcePeriodKey = String(formData.get('sourcePeriodKey') || '').trim() || undefined;
+
+		if (!targetPeriodKey) {
+			return fail(400, { errorMessage: 'Kunci periode target tidak valid.' });
+		}
+
+		try {
+			const copyResult = await container.financialService.copyBudgetFromPreviousPeriod(
+				targetPeriodKey,
+				sourcePeriodKey
+			);
+			return {
+				success: true,
+				copiedMessage: `Berhasil menyalin ${copyResult.copiedAllocationsCount} pos anggaran ke periode ${copyResult.createdPeriod.periodKey}.`
+			};
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error
+					? caughtError.message
+					: 'Gagal menyalin anggaran periode sebelumnya.';
 			return fail(400, { errorMessage: displayMessage });
 		}
 	}

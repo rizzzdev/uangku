@@ -45,6 +45,13 @@ export interface FinancialDataPort {
 	listBudgetPeriods(): Promise<BudgetPeriodEntity[]>;
 	getBudgetPeriodByKey(periodKey: string): Promise<BudgetPeriodEntity | null>;
 	createBudgetPeriod(dto: CreateBudgetPeriodDTO): Promise<BudgetPeriodEntity>;
+	copyBudgetFromPreviousPeriod(
+		targetPeriodKey: string,
+		sourcePeriodKey?: string
+	): Promise<{
+		createdPeriod: BudgetPeriodEntity;
+		copiedAllocationsCount: number;
+	}>;
 	listBudgetAllocations(periodId: string): Promise<BudgetAllocationEntity[]>;
 	upsertBudgetAllocation(dto: CreateBudgetAllocationDTO): Promise<BudgetAllocationEntity>;
 	deleteBudgetAllocation(allocationId: string): Promise<void>;

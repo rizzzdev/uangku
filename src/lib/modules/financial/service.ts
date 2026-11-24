@@ -106,6 +106,16 @@ export class FinancialService {
 		return await this.financialPort.createBudgetPeriod(validatedData);
 	}
 
+	async copyBudgetFromPreviousPeriod(
+		targetPeriodKey: string,
+		sourcePeriodKey?: string
+	): Promise<{
+		createdPeriod: BudgetPeriodEntity;
+		copiedAllocationsCount: number;
+	}> {
+		return await this.financialPort.copyBudgetFromPreviousPeriod(targetPeriodKey, sourcePeriodKey);
+	}
+
 	async getBudgetAllocations(periodId: string): Promise<BudgetAllocationEntity[]> {
 		return await this.financialPort.listBudgetAllocations(periodId);
 	}

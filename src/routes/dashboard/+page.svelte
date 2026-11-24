@@ -47,7 +47,7 @@
 			id: transactionItem.id,
 			type: transactionItem.type,
 			amount: transactionItem.amount,
-			transactionDate: transactionItem.transactionDate.toISOString(),
+			transactionDate: new Date(transactionItem.transactionDate).toISOString(),
 			description: transactionItem.description,
 			accountName: transactionItem.account?.name || 'Rekening',
 			categoryName: transactionItem.category?.name,
@@ -89,6 +89,7 @@
 				type="month"
 				bind:value={selectedPeriodKey}
 				oninput={handlePeriodChange}
+				onchange={handlePeriodChange}
 				className="w-36 py-2 text-xs"
 			/>
 		</div>
@@ -133,14 +134,14 @@
 		/>
 	</div>
 
-	<!-- Hero Grid: Recent Cashflow & Allocation Overview -->
-	<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-		<!-- Recent Transactions Section (2 Cols) -->
-		<div class="space-y-3 lg:col-span-2">
+	<!-- 1-Column Stack: Transaksi Terbaru di Atas, Alokasi Pos Anggaran di Bawah -->
+	<div class="flex flex-col gap-6">
+		<!-- 1. Transaksi Terbaru (Full Width) -->
+		<div class="space-y-3">
 			<div class="flex items-center justify-between">
 				<h2 class="flex items-center gap-2 font-display text-base font-semibold text-[#F2F0EA]">
 					<Icon name="receipt_long" size={20} className="text-[#C9A96A]" />
-					<span>Transaksi Terbaru</span>
+					<span>Transaksi Terbaru ({data.currentPeriodKey})</span>
 				</h2>
 				<a
 					href="/transactions"
@@ -156,27 +157,50 @@
 			</Card>
 		</div>
 
-		<!-- Right Side: Budget Allocation Progress (1 Col) -->
+		<!-- 2. Alokasi Pos Anggaran (Full Width, Di Bawah Transaksi) -->
 		<div class="space-y-3">
 			<div class="flex items-center justify-between">
 				<h2 class="flex items-center gap-2 font-display text-base font-semibold text-[#F2F0EA]">
 					<Icon name="pie_chart" size={20} className="text-[#C9A96A]" />
-					<span>Alokasi Pos Anggaran</span>
+					<span>Alokasi Pos Anggaran Bulan {data.currentPeriodKey}</span>
 				</h2>
 				<a
-					href="/budgets"
+					href="/budgets?period={data.currentPeriodKey}"
 					class="flex items-center gap-1 text-xs font-medium text-[#DFC18A] hover:underline"
 				>
-					<span>Kelola</span>
+					<span>Kelola Anggaran</span>
 					<Icon name="arrow_forward" size={14} />
 				</a>
 			</div>
 
 			<Card className="p-4 sm:p-5">
-				<BudgetAllocationGrid
-					allocations={formattedAllocations.slice(0, 4)}
-					autoSweepTargetAccountName={data.dashboardMetrics.autoSweepTargetAccountName}
-				/>
+				{#if formattedAllocations.length === 0}
+					<div class="flex flex-col items-center justify-center py-8 text-center">
+						<div
+							class="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-[#8E8B96]"
+						>
+							<Icon name="pie_chart" size={22} />
+						</div>
+						<h3 class="mt-3 text-sm font-semibold text-[#F2F0EA]">
+							Belum Ada Alokasi Anggaran Periode {data.currentPeriodKey}
+						</h3>
+						<p class="mt-1 max-w-sm text-xs text-[#8E8B96]">
+							Atur kuota belanja untuk mengontrol pengeluaran Anda di bulan ini.
+						</p>
+						<a
+							href="/budgets?period={data.currentPeriodKey}"
+							class="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#C9A96A] px-4 py-2 text-xs font-medium text-[#111114] transition-all hover:bg-[#DFC18A]"
+						>
+							<Icon name="add" size={15} />
+							<span>Atur Anggaran Sekarang</span>
+						</a>
+					</div>
+				{:else}
+					<BudgetAllocationGrid
+						allocations={formattedAllocations}
+						autoSweepTargetAccountName={data.dashboardMetrics.autoSweepTargetAccountName}
+					/>
+				{/if}
 			</Card>
 		</div>
 	</div>

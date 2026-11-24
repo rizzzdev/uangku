@@ -596,6 +596,69 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 		return newPeriod;
 	}
 
+	async copyBudgetFromPreviousPeriod(
+		targetPeriodKey: string,
+		sourcePeriodKeyParam?: string
+	): Promise<{
+		createdPeriod: BudgetPeriodEntity;
+		copiedAllocationsCount: number;
+	}> {
+		const sourcePeriod = sourcePeriodKeyParam
+			? this.budgetPeriods.find((period) => period.periodKey === sourcePeriodKeyParam)
+			: this.budgetPeriods.find((period) => period.periodKey < targetPeriodKey) ||
+				this.budgetPeriods[0];
+
+		if (!sourcePeriod) {
+			throw new Error('Tidak ada data anggaran periode sebelumnya yang dapat disalin.');
+		}
+
+		const sourceAllocations = this.budgetAllocations.filter(
+			(allocation) => allocation.periodId === sourcePeriod.id
+		);
+
+		let targetPeriod = this.budgetPeriods.find((period) => period.periodKey === targetPeriodKey);
+		if (!targetPeriod) {
+			targetPeriod = {
+				id: `period-${Date.now()}`,
+				periodKey: targetPeriodKey,
+				targetIncomeFix: sourcePeriod.targetIncomeFix,
+				targetIncomePot: sourcePeriod.targetIncomePot,
+				autoSweepAccountId: sourcePeriod.autoSweepAccountId,
+				notes: `Disalin dari periode ${sourcePeriod.periodKey}`,
+				createdAt: new Date(),
+				updatedAt: new Date()
+			};
+			this.budgetPeriods.push(targetPeriod);
+		}
+
+		let totalCopiedAllocations = 0;
+		for (const sourceAllocation of sourceAllocations) {
+			const existingIndex = this.budgetAllocations.findIndex(
+				(allocation) =>
+					allocation.periodId === targetPeriod.id &&
+					allocation.categoryId === sourceAllocation.categoryId
+			);
+			if (existingIndex >= 0) {
+				this.budgetAllocations[existingIndex].allocatedAmount = sourceAllocation.allocatedAmount;
+			} else {
+				this.budgetAllocations.push({
+					id: `alloc-${Date.now()}-${totalCopiedAllocations}`,
+					periodId: targetPeriod.id,
+					categoryId: sourceAllocation.categoryId,
+					allocatedAmount: sourceAllocation.allocatedAmount,
+					createdAt: new Date(),
+					updatedAt: new Date()
+				});
+			}
+			totalCopiedAllocations++;
+		}
+
+		return {
+			createdPeriod: { ...targetPeriod },
+			copiedAllocationsCount: totalCopiedAllocations
+		};
+	}
+
 	async listBudgetAllocations(periodId: string): Promise<BudgetAllocationEntity[]> {
 		const targetPeriod = this.budgetPeriods.find(
 			(p) => p.id === periodId || p.periodKey === periodId

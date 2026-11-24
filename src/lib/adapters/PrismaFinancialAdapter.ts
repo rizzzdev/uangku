@@ -550,6 +550,154 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		};
 	}
 
+	async copyBudgetFromPreviousPeriod(
+		targetPeriodKey: string,
+		sourcePeriodKeyParam?: string
+	): Promise<{
+		createdPeriod: BudgetPeriodEntity;
+		copiedAllocationsCount: number;
+	}> {
+		const currentUserId = await this.getResolvedUserId();
+
+		let sourcePeriodRecord = null;
+		if (sourcePeriodKeyParam) {
+			sourcePeriodRecord = await prisma.budgetPeriod.findFirst({
+				where: {
+					periodKey: sourcePeriodKeyParam,
+					deletedAt: null,
+					createdBy: currentUserId
+				},
+				include: {
+					allocations: {
+						where: { deletedAt: null }
+					}
+				}
+			});
+		} else {
+			sourcePeriodRecord = await prisma.budgetPeriod.findFirst({
+				where: {
+					periodKey: { lt: targetPeriodKey },
+					deletedAt: null,
+					createdBy: currentUserId
+				},
+				include: {
+					allocations: {
+						where: { deletedAt: null }
+					}
+				},
+				orderBy: { periodKey: 'desc' }
+			});
+
+			if (!sourcePeriodRecord) {
+				sourcePeriodRecord = await prisma.budgetPeriod.findFirst({
+					where: {
+						deletedAt: null,
+						createdBy: currentUserId,
+						periodKey: { not: targetPeriodKey }
+					},
+					include: {
+						allocations: {
+							where: { deletedAt: null }
+						}
+					},
+					orderBy: { periodKey: 'desc' }
+				});
+			}
+		}
+
+		if (!sourcePeriodRecord) {
+			throw new Error('Tidak ada data anggaran periode sebelumnya yang dapat disalin.');
+		}
+
+		if (sourcePeriodRecord.allocations.length === 0) {
+			throw new Error(`Periode ${sourcePeriodRecord.periodKey} belum memiliki pos alokasi anggaran.`);
+		}
+
+		const transactionResult = await prisma.$transaction(async (transactionClient) => {
+			let targetPeriod = await transactionClient.budgetPeriod.findFirst({
+				where: {
+					periodKey: targetPeriodKey,
+					deletedAt: null,
+					createdBy: currentUserId
+				}
+			});
+
+			if (!targetPeriod) {
+				targetPeriod = await transactionClient.budgetPeriod.create({
+					data: {
+						periodKey: targetPeriodKey,
+						targetIncomeFix: sourcePeriodRecord.targetIncomeFix,
+						targetIncomePot: sourcePeriodRecord.targetIncomePot,
+						autoSweepAccountId: sourcePeriodRecord.autoSweepAccountId,
+						notes: `Disalin dari periode ${sourcePeriodRecord.periodKey}`,
+						createdBy: currentUserId
+					}
+				});
+			} else {
+				targetPeriod = await transactionClient.budgetPeriod.update({
+					where: { id: targetPeriod.id },
+					data: {
+						targetIncomeFix: sourcePeriodRecord.targetIncomeFix,
+						targetIncomePot: sourcePeriodRecord.targetIncomePot,
+						autoSweepAccountId: sourcePeriodRecord.autoSweepAccountId,
+						notes: `Disalin dari periode ${sourcePeriodRecord.periodKey}`,
+						updatedBy: currentUserId
+					}
+				});
+			}
+
+			let totalCopiedAllocations = 0;
+			for (const sourceAllocation of sourcePeriodRecord.allocations) {
+				const existingAllocation = await transactionClient.budgetAllocation.findFirst({
+					where: {
+						periodId: targetPeriod.id,
+						categoryId: sourceAllocation.categoryId,
+						deletedAt: null
+					}
+				});
+
+				if (!existingAllocation) {
+					await transactionClient.budgetAllocation.create({
+						data: {
+							periodId: targetPeriod.id,
+							categoryId: sourceAllocation.categoryId,
+							allocatedAmount: sourceAllocation.allocatedAmount,
+							createdBy: currentUserId
+						}
+					});
+					totalCopiedAllocations++;
+				} else {
+					await transactionClient.budgetAllocation.update({
+						where: { id: existingAllocation.id },
+						data: {
+							allocatedAmount: sourceAllocation.allocatedAmount,
+							updatedBy: currentUserId
+						}
+					});
+					totalCopiedAllocations++;
+				}
+			}
+
+			return {
+				createdPeriod: {
+					id: targetPeriod.id,
+					periodKey: targetPeriod.periodKey,
+					targetIncomeFix: Number(targetPeriod.targetIncomeFix),
+					targetIncomePot: Number(targetPeriod.targetIncomePot),
+					autoSweepAccountId: targetPeriod.autoSweepAccountId ?? null,
+					notes: targetPeriod.notes,
+					createdAt: targetPeriod.createdAt,
+					updatedAt: targetPeriod.updatedAt
+				},
+				copiedAllocationsCount: totalCopiedAllocations
+			};
+		});
+
+		await CacheManager.invalidateUserDashboardCache(currentUserId);
+
+		return transactionResult;
+	}
+
 	async listBudgetAllocations(periodIdentifier: string): Promise<BudgetAllocationEntity[]> {
 		const currentUserId = await this.getResolvedUserId();
 
@@ -1649,14 +1797,18 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		const recentTransactionRecords = await prisma.transaction.findMany({
 			where: {
 				deletedAt: null,
-				createdBy: currentUserId
+				createdBy: currentUserId,
+				transactionDate: {
+					gte: startDateTime,
+					lte: endDateTime
+				}
 			},
 			include: {
 				account: true,
 				category: true
 			},
 			orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }],
-			take: 6
+			take: 10
 		});
 
 		const recentTransactions: TransactionEntity[] = recentTransactionRecords.map(
@@ -1701,6 +1853,18 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			})
 		);
 
+		const resolvedBudgetPeriod = await prisma.budgetPeriod.findFirst({
+			where: {
+				periodKey,
+				deletedAt: null,
+				createdBy: currentUserId
+			},
+			include: {
+				autoSweepAccount: true
+			}
+		});
+
+		const autoSweepTargetAccountName = resolvedBudgetPeriod?.autoSweepAccount?.name || null;
 		const budgetAllocations = await this.listBudgetAllocations(periodKey);
 
 		const compiledDashboardSummary: DashboardMetricsSummary = {
@@ -1714,7 +1878,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			savingsAccountsCount,
 			activeDebtsCount: activeDebtRecords.length,
 			totalRemainingDebt,
-			autoSweepTargetAccountName: null,
+			autoSweepTargetAccountName,
 			recentTransactions,
 			budgetAllocations
 		};

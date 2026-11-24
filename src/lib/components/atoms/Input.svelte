@@ -15,6 +15,7 @@
 		min?: string | number;
 		max?: string | number;
 		oninput?: (event: Event) => void;
+		onchange?: (event: Event) => void;
 		onblur?: (event: FocusEvent) => void;
 		className?: string;
 	}
@@ -33,6 +34,7 @@
 		min,
 		max,
 		oninput,
+		onchange,
 		onblur,
 		className = ''
 	}: InputProperties = $props();
@@ -43,6 +45,13 @@
 		isTouched = true;
 		if (oninput) {
 			oninput(event);
+		}
+	}
+
+	function handleChangeEvent(event: Event): void {
+		isTouched = true;
+		if (onchange) {
+			onchange(event);
 		}
 	}
 
@@ -69,6 +78,7 @@
 			{min}
 			{max}
 			oninput={handleInputEvent}
+			onchange={handleChangeEvent}
 			onblur={handleBlurEvent}
 			class="w-full rounded-xl border bg-[#1B1B21] px-4 py-3 text-sm text-[#F2F0EA] placeholder-[#5E5B66] transition-all duration-200 outline-none {errorMessage
 				? 'border-red-500/80 ring-2 ring-red-500/20'

@@ -57,7 +57,25 @@ export class CacheManager {
 			const cachedRawData = await redisClient.get(cacheKey);
 			if (!cachedRawData) return null;
 
-			return JSON.parse(cachedRawData) as T;
+			const parsedData = JSON.parse(cachedRawData);
+			if (parsedData && typeof parsedData === 'object') {
+				const candidateTransactions = (parsedData as Record<string, unknown>).recentTransactions;
+				if (Array.isArray(candidateTransactions)) {
+					for (const transactionItem of candidateTransactions) {
+						if (
+							transactionItem &&
+							typeof transactionItem === 'object' &&
+							'transactionDate' in transactionItem
+						) {
+							(transactionItem as Record<string, unknown>).transactionDate = new Date(
+								String((transactionItem as Record<string, unknown>).transactionDate)
+							);
+						}
+					}
+				}
+			}
+
+			return parsedData as T;
 		} catch (caughtError) {
 			console.warn('[Cache] Gagal membaca dashboard metrics dari Redis:', caughtError);
 			return null;

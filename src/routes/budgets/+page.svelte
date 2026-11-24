@@ -195,6 +195,7 @@
 						type="month"
 						bind:value={mainPeriodKey}
 						oninput={handleMainPeriodChange}
+						onchange={handleMainPeriodChange}
 						className="w-40 py-1.5 text-xs bg-black/40 border-white/10"
 					/>
 					{#if data.currentPeriod}
@@ -204,19 +205,68 @@
 							<Icon name="check" size={12} />
 							<span>Terkonfigurasi</span>
 						</span>
+					{:else}
+						<span
+							class="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-semibold text-[#8E8B96]"
+						>
+							<Icon name="schedule" size={12} />
+							<span>Belum Dikonfigurasi</span>
+						</span>
 					{/if}
 				</div>
 			</div>
 		</div>
 
-		<Button
-			variant="secondary"
-			onclick={openPeriodDialog}
-			className="text-xs py-2 px-3.5 gap-1.5 w-full sm:w-auto justify-center shrink-0 border-white/10 hover:border-white/20"
-		>
-			<Icon name="tune" size={15} />
-			<span>Proyeksi & Auto-Sweep</span>
-		</Button>
+		<div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+			{#if !data.currentPeriod && data.allPeriods && data.allPeriods.length > 0}
+				<form
+					method="POST"
+					action="?/copyFromPreviousPeriod"
+					use:enhance={() => {
+						isSubmitting = true;
+						return async ({ result, update }) => {
+							await update();
+							isSubmitting = false;
+							if (result.type === 'success') {
+								const successData = result.data as { copiedMessage?: string } | undefined;
+								toast.success(
+									successData?.copiedMessage || 'Berhasil menyalin anggaran dari bulan lalu.',
+									'Anggaran Disalin'
+								);
+							} else if (result.type === 'failure') {
+								const failureData = result.data as { errorMessage?: string } | undefined;
+								toast.error(
+									failureData?.errorMessage || 'Gagal menyalin anggaran.',
+									'Gagal Menyalin'
+								);
+							}
+						};
+					}}
+					class="w-full sm:w-auto"
+				>
+					<input type="hidden" name="targetPeriodKey" value={data.selectedPeriodKey} />
+					<Button
+						type="submit"
+						variant="primary"
+						isLoading={isSubmitting}
+						loadingText="Menyalin..."
+						className="text-xs py-2 px-3.5 gap-1.5 w-full sm:w-auto justify-center"
+					>
+						<Icon name="content_copy" size={15} />
+						<span>Salin dari Bulan Lalu</span>
+					</Button>
+				</form>
+			{/if}
+
+			<Button
+				variant="secondary"
+				onclick={openPeriodDialog}
+				className="text-xs py-2 px-3.5 gap-1.5 w-full sm:w-auto justify-center shrink-0 border-white/10 hover:border-white/20"
+			>
+				<Icon name="tune" size={15} />
+				<span>Proyeksi & Auto-Sweep</span>
+			</Button>
+		</div>
 	</div>
 
 	<!-- Server Message Alerts -->
@@ -226,6 +276,15 @@
 		>
 			<Icon name="error" size={18} className="text-red-400" />
 			<span>{form.errorMessage}</span>
+		</div>
+	{/if}
+
+	{#if form?.copiedMessage}
+		<div
+			class="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-300"
+		>
+			<Icon name="check_circle" size={18} className="text-emerald-400" />
+			<span>{form.copiedMessage}</span>
 		</div>
 	{/if}
 
@@ -417,12 +476,81 @@
 			<span class="text-xs text-[#8E8B96]">Batas Kuota vs Realisasi</span>
 		</div>
 
-		<BudgetAllocationGrid
-			allocations={formattedAllocations}
-			autoSweepTargetAccountName={currentSweepTargetAccount?.name || null}
-			oneditallocation={openEditAllocationDialog}
-			ondeleteallocation={openDeleteAllocationDialog}
-		/>
+		{#if data.allocations.length === 0}
+			<div class="flex flex-col items-center justify-center py-10 text-center">
+				<div
+					class="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#C9A96A]/20 bg-[#C9A96A]/10 text-[#DFC18A]"
+				>
+					<Icon name="pie_chart" size={24} />
+				</div>
+				<h4 class="mt-3 text-sm font-semibold text-[#F2F0EA]">
+					Belum Ada Alokasi Anggaran untuk Bulan {data.selectedPeriodKey}
+				</h4>
+				<p class="mt-1 max-w-sm text-xs text-[#8E8B96]">
+					Tentukan proyeksi pemasukan atau langsung atur kuota pos belanja untuk mengontrol pengeluaran di bulan ini.
+				</p>
+				<div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+					{#if data.allPeriods && data.allPeriods.length > 0}
+						<form
+							method="POST"
+							action="?/copyFromPreviousPeriod"
+							use:enhance={() => {
+								isSubmitting = true;
+								return async ({ result, update }) => {
+									await update();
+									isSubmitting = false;
+									if (result.type === 'success') {
+										const successData = result.data as { copiedMessage?: string } | undefined;
+										toast.success(
+											successData?.copiedMessage || 'Berhasil menyalin anggaran dari bulan lalu.',
+											'Anggaran Disalin'
+										);
+									} else if (result.type === 'failure') {
+										const failureData = result.data as { errorMessage?: string } | undefined;
+										toast.error(
+											failureData?.errorMessage || 'Gagal menyalin anggaran.',
+											'Gagal Menyalin'
+										);
+									}
+								};
+							}}
+						>
+							<input type="hidden" name="targetPeriodKey" value={data.selectedPeriodKey} />
+							<Button
+								type="submit"
+								variant="primary"
+								isLoading={isSubmitting}
+								loadingText="Menyalin..."
+								className="text-xs py-2 gap-1.5"
+							>
+								<Icon name="content_copy" size={15} />
+								<span>Salin dari Bulan Lalu</span>
+							</Button>
+						</form>
+					{/if}
+
+					<Button variant="secondary" onclick={openPeriodDialog} className="text-xs py-2">
+						<Icon name="tune" size={15} />
+						<span>Proyeksi & Auto-Sweep</span>
+					</Button>
+					<Button
+						variant={data.allPeriods && data.allPeriods.length > 0 ? 'secondary' : 'primary'}
+						onclick={() => (isSetModalOpen = true)}
+						className="text-xs py-2"
+					>
+						<Icon name="add" size={15} />
+						<span>Atur Kuota Manual</span>
+					</Button>
+				</div>
+			</div>
+		{:else}
+			<BudgetAllocationGrid
+				allocations={formattedAllocations}
+				autoSweepTargetAccountName={currentSweepTargetAccount?.name || null}
+				oneditallocation={openEditAllocationDialog}
+				ondeleteallocation={openDeleteAllocationDialog}
+			/>
+		{/if}
 	</Card>
 
 	<!-- Modal: Set / Adjust Allocation -->

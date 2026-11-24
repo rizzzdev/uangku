@@ -15,6 +15,7 @@ export interface TransactionItemView {
 
 export interface BudgetAllocationCardItem {
 	id: string;
+	categoryId: string;
 	categoryName: string;
 	categoryType: 'MANDATORY' | 'OPTIONAL';
 	iconName: string;

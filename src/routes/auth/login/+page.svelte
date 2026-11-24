@@ -2,6 +2,9 @@
 	import { enhance } from '$app/forms';
 	import { Button, Card, Icon, Input } from '#lib/components/atoms';
 	import { FormField, QuickLoginHelper } from '#lib/components/molecules';
+	import { toast } from '#lib/stores/toast';
+	import { validateFieldValue } from '#lib/utils/validation';
+	import { loginCredentialSchema } from '#lib/modules/auth/validator';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -15,23 +18,11 @@
 	let passwordError = $state('');
 
 	function validateUsernameRealtime(): void {
-		if (!usernameInput.trim()) {
-			usernameError = 'Username tidak boleh kosong.';
-		} else if (usernameInput.trim().length < 3) {
-			usernameError = 'Username minimal 3 karakter.';
-		} else {
-			usernameError = '';
-		}
+		usernameError = validateFieldValue(loginCredentialSchema, 'username', usernameInput);
 	}
 
 	function validatePasswordRealtime(): void {
-		if (!passwordInput) {
-			passwordError = 'Password tidak boleh kosong.';
-		} else if (passwordInput.length < 4) {
-			passwordError = 'Password minimal 4 karakter.';
-		} else {
-			passwordError = '';
-		}
+		passwordError = validateFieldValue(loginCredentialSchema, 'password', passwordInput);
 	}
 
 	function handleQuickLogin(selectedUsername: string, selectedPassword: string): void {
@@ -91,9 +82,13 @@
 			method="POST"
 			use:enhance={() => {
 				isSubmitting = true;
-				return async ({ update }) => {
+				return async ({ result, update }) => {
 					await update();
 					isSubmitting = false;
+					if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Login gagal. Periksa username dan kata sandi.', 'Autentikasi Gagal');
+					}
 				};
 			}}
 			class="space-y-4"

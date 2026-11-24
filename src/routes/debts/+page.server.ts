@@ -1,13 +1,26 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { container } from '#lib/container';
+import { validateFormData } from '#lib/utils/validation';
+import {
+	createDebtRecordFormSchema,
+	updateDebtRecordFormSchema,
+	recordDebtPaymentSchema,
+	deleteDebtRecordSchema
+} from '#lib/modules/financial/validator';
 
 export const load: PageServerLoad = async () => {
 	const debtRecords = await container.financialService.getDebtRecords();
 	const financialAccounts = await container.financialService.getAccounts();
 
-	const totalPrincipal = debtRecords.reduce((sum, item) => sum + item.principalAmount, 0);
-	const totalRemaining = debtRecords.reduce((sum, item) => sum + item.remainingAmount, 0);
+	const totalPrincipal = debtRecords.reduce(
+		(runningSum, debtItem) => runningSum + debtItem.principalAmount,
+		0
+	);
+	const totalRemaining = debtRecords.reduce(
+		(runningSum, debtItem) => runningSum + debtItem.remainingAmount,
+		0
+	);
 	const totalPaid = Math.max(0, totalPrincipal - totalRemaining);
 
 	return {
@@ -17,7 +30,7 @@ export const load: PageServerLoad = async () => {
 			totalPrincipal,
 			totalRemaining,
 			totalPaid,
-			activeCount: debtRecords.filter((d) => d.status !== 'PAID').length
+			activeCount: debtRecords.filter((recordItem) => recordItem.status !== 'PAID').length
 		}
 	};
 };
@@ -25,59 +38,70 @@ export const load: PageServerLoad = async () => {
 export const actions: Actions = {
 	createDebt: async ({ request }) => {
 		const formData = await request.formData();
-		const creditorName = String(formData.get('creditorName') || '').trim();
-		const principalAmount = parseFloat(String(formData.get('principalAmount') || '0'));
-		const remainingAmount = parseFloat(
-			String(formData.get('remainingAmount') || String(principalAmount))
-		);
-		const dueDate = formData.get('dueDate') ? String(formData.get('dueDate')) : null;
-		const notes = formData.get('notes') ? String(formData.get('notes')) : null;
+		const validationResult = validateFormData(createDebtRecordFormSchema, formData);
 
-		if (!creditorName || creditorName.length < 2) {
-			return fail(400, { errorMessage: 'Nama kreditur minimal 2 karakter.' });
-		}
-		if (principalAmount <= 0) {
-			return fail(400, { errorMessage: 'Pokok pinjaman harus lebih besar dari 0.' });
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
 		}
 
 		try {
-			await container.financialService.createDebtRecord({
-				creditorName,
-				principalAmount,
-				remainingAmount,
-				dueDate,
-				notes
+			await container.financialService.createDebtRecord(validationResult.data);
+			return { success: true };
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error ? caughtError.message : 'Gagal mencatat utang.';
+			return fail(400, { errorMessage: displayMessage });
+		}
+	},
+
+	updateDebt: async ({ request }) => {
+		const formData = await request.formData();
+		const validationResult = validateFormData(updateDebtRecordFormSchema, formData);
+
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
+		}
+
+		try {
+			await container.financialService.updateDebtRecord({
+				id: validationResult.data.debtRecordId,
+				creditorName: validationResult.data.creditorName,
+				principalAmount: validationResult.data.principalAmount,
+				remainingAmount: validationResult.data.remainingAmount,
+				dueDate: validationResult.data.dueDate ?? null,
+				notes: validationResult.data.notes ?? null
 			});
 			return { success: true };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Gagal mencatat utang.';
-			return fail(400, { errorMessage: message });
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error ? caughtError.message : 'Gagal memperbarui catatan utang.';
+			return fail(400, { errorMessage: displayMessage });
 		}
 	},
 
 	payDebt: async ({ request }) => {
 		const formData = await request.formData();
-		const debtRecordId = String(formData.get('debtRecordId') || '');
-		const accountId = String(formData.get('accountId') || '');
-		const paymentAmount = parseFloat(String(formData.get('paymentAmount') || '0'));
-		const paymentDate = String(
-			formData.get('paymentDate') || new Date().toISOString().slice(0, 10)
-		);
-		const notes = formData.get('notes') ? String(formData.get('notes')) : null;
+		const validationResult = validateFormData(recordDebtPaymentSchema, formData);
+
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
+		}
+
 		const receiptFile = formData.get('receipt') as File | null;
-
-		if (!debtRecordId || !accountId) {
-			return fail(400, { errorMessage: 'Kreditur dan rekening pembayaran wajib dipilih.' });
-		}
-		if (paymentAmount <= 0) {
-			return fail(400, { errorMessage: 'Nominal pembayaran harus lebih besar dari 0.' });
-		}
-
 		let receiptPath: string | null = null;
 		if (receiptFile && receiptFile.size > 0) {
-			const buffer = Buffer.from(await receiptFile.arrayBuffer());
+			const fileBuffer = Buffer.from(await receiptFile.arrayBuffer());
 			const storedMetadata = await container.fileStorageService.uploadReceipt(
-				buffer,
+				fileBuffer,
 				receiptFile.name,
 				receiptFile.type || 'image/webp'
 			);
@@ -87,36 +111,42 @@ export const actions: Actions = {
 		try {
 			await container.financialService.recordDebtPayment(
 				{
-					debtRecordId,
-					accountId,
-					paymentAmount,
-					paymentDate,
-					notes
+					debtRecordId: validationResult.data.debtRecordId,
+					accountId: validationResult.data.accountId,
+					paymentAmount: validationResult.data.paymentAmount,
+					paymentDate: validationResult.data.paymentDate,
+					notes: validationResult.data.notes ?? null
 				},
 				receiptPath
 			);
 			return { success: true };
-		} catch (error) {
-			const message =
-				error instanceof Error ? error.message : 'Gagal memproses pembayaran cicilan.';
-			return fail(400, { errorMessage: message });
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error
+					? caughtError.message
+					: 'Gagal memproses pembayaran cicilan.';
+			return fail(400, { errorMessage: displayMessage });
 		}
 	},
 
 	deleteDebt: async ({ request }) => {
 		const formData = await request.formData();
-		const debtId = String(formData.get('debtId') || '');
+		const validationResult = validateFormData(deleteDebtRecordSchema, formData);
 
-		if (!debtId) {
-			return fail(400, { errorMessage: 'ID catatan utang tidak valid.' });
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
 		}
 
 		try {
-			await container.financialService.deleteDebtRecord(debtId);
+			await container.financialService.deleteDebtRecord(validationResult.data.debtId);
 			return { success: true };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Gagal menghapus catatan utang.';
-			return fail(400, { errorMessage: message });
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error ? caughtError.message : 'Gagal menghapus catatan utang.';
+			return fail(400, { errorMessage: displayMessage });
 		}
 	}
 };

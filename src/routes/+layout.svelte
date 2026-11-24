@@ -1,6 +1,7 @@
 <script lang="ts">
 	import './layout.css';
 	import { page } from '$app/state';
+	import { ToastContainer } from '#lib/components/atoms';
 	import { Navbar, Sidebar, QuickTransactionModal } from '#lib/components/organisms';
 	import type { LayoutProps } from './$types';
 
@@ -104,4 +105,7 @@
 			onclose={() => (isQuickAddOpen = false)}
 		/>
 	{/if}
+
+	<!-- Global Toast Notifications -->
+	<ToastContainer />
 </div>

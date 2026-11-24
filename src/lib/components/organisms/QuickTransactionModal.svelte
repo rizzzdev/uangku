@@ -2,6 +2,9 @@
 	import { enhance } from '$app/forms';
 	import { Button, CurrencyInput, Icon, Input, Select, type SelectOptionItem } from '../atoms';
 	import { FormField, ModalDialog } from '../molecules';
+	import { toast } from '#lib/stores/toast';
+	import { validateFieldValue } from '#lib/utils/validation';
+	import { createTransactionSchema } from '#lib/modules/financial/validator';
 	import type { TransactionItemView } from './organisms.types';
 
 	export interface TransactionCategoryOptionItem extends SelectOptionItem {
@@ -96,22 +99,15 @@
 	let isSubmitting = $state(false);
 
 	function validateAmountRealtime(): void {
-		const numericValue = parseFloat(amountInput);
-		if (!amountInput || isNaN(numericValue) || numericValue <= 0) {
-			amountErrorMessage = 'Nominal harus berupa angka lebih besar dari 0.';
-		} else {
-			amountErrorMessage = '';
-		}
+		amountErrorMessage = validateFieldValue(createTransactionSchema, 'amount', amountInput);
 	}
 
 	function validateDescriptionRealtime(): void {
-		if (!descriptionInput.trim()) {
-			descriptionErrorMessage = 'Deskripsi transaksi wajib diisi.';
-		} else if (descriptionInput.trim().length < 3) {
-			descriptionErrorMessage = 'Deskripsi minimal 3 karakter.';
-		} else {
-			descriptionErrorMessage = '';
-		}
+		descriptionErrorMessage = validateFieldValue(
+			createTransactionSchema,
+			'description',
+			descriptionInput
+		);
 	}
 
 	function validateTransferAccounts(): void {
@@ -214,10 +210,19 @@
 			enctype="multipart/form-data"
 			use:enhance={() => {
 				isSubmitting = true;
-				return async ({ update }) => {
+				return async ({ result, update }) => {
 					await update();
 					isSubmitting = false;
-					onclose();
+					if (result.type === 'success') {
+						toast.success(
+							editTransaction ? 'Transaksi berhasil diperbarui.' : 'Transaksi berhasil dicatat.',
+							'Transaksi Berhasil'
+						);
+						onclose();
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal menyimpan transaksi.', 'Transaksi Gagal');
+					}
 				};
 			}}
 			class="space-y-4"

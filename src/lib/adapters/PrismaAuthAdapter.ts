@@ -4,9 +4,11 @@ import { prisma } from '#lib/db';
 import type {
 	AuthPort,
 	AuthenticatedUser,
+	ChangePasswordDTO,
 	LoginCredentialDTO,
 	LoginResultDTO,
 	RegisterUserDTO,
+	UpdateProfileDTO,
 	UserSession
 } from '#lib/modules/auth';
 
@@ -318,5 +320,94 @@ export class PrismaAuthAdapter implements AuthPort {
 			theme: 'dark',
 			privacyMode: false
 		};
+	}
+
+	async getUserById(userId: string): Promise<AuthenticatedUser | null> {
+		const userRecord = await prisma.user.findFirst({
+			where: {
+				id: userId,
+				deletedAt: null
+			}
+		});
+
+		if (!userRecord) {
+			return null;
+		}
+
+		return {
+			id: userRecord.id,
+			username: userRecord.username,
+			fullName: userRecord.fullName,
+			theme: userRecord.theme,
+			privacyMode: userRecord.privacyMode
+		};
+	}
+
+	async updateUserProfile(
+		userId: string,
+		profileData: UpdateProfileDTO
+	): Promise<AuthenticatedUser> {
+		const normalizedUsername = profileData.username.toLowerCase().trim();
+
+		const conflictingUser = await prisma.user.findFirst({
+			where: {
+				username: normalizedUsername,
+				id: { not: userId },
+				deletedAt: null
+			}
+		});
+
+		if (conflictingUser) {
+			throw new Error(`Username "${profileData.username}" sudah digunakan oleh pengguna lain.`);
+		}
+
+		const updatedUser = await prisma.user.update({
+			where: { id: userId },
+			data: {
+				fullName: profileData.fullName.trim(),
+				username: normalizedUsername,
+				updatedAt: new Date()
+			}
+		});
+
+		return {
+			id: updatedUser.id,
+			username: updatedUser.username,
+			fullName: updatedUser.fullName,
+			theme: updatedUser.theme,
+			privacyMode: updatedUser.privacyMode
+		};
+	}
+
+	async changeUserPassword(userId: string, passwordData: ChangePasswordDTO): Promise<void> {
+		const userRecord = await prisma.user.findFirst({
+			where: {
+				id: userId,
+				deletedAt: null
+			}
+		});
+
+		if (!userRecord) {
+			throw new Error('Pengguna tidak ditemukan.');
+		}
+
+		const isCurrentPasswordValid = await bcrypt.compare(
+			passwordData.currentPassword,
+			userRecord.passwordHash
+		);
+
+		if (!isCurrentPasswordValid) {
+			throw new Error('Kata sandi saat ini tidak cocok.');
+		}
+
+		const newPasswordHash = await bcrypt.hash(passwordData.newPassword, BCRYPT_SALT_ROUNDS);
+
+		await prisma.user.update({
+			where: { id: userId },
+			data: {
+				passwordHash: newPasswordHash,
+				updatedAt: new Date()
+			}
+		});
 	}
 }

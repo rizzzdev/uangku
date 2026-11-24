@@ -2,41 +2,76 @@
 	import { enhance } from '$app/forms';
 	import { Badge, Button, Card, CurrencyInput, Icon, Input, Select } from '#lib/components/atoms';
 	import { EmptyStateAlert, FormField, ModalDialog } from '#lib/components/molecules';
+	import { toast } from '#lib/stores/toast';
+	import { validateFieldValue } from '#lib/utils/validation';
+	import { createAccountSchema, updateAccountSchema } from '#lib/modules/financial/validator';
 	import type { ActionData, PageProps } from './$types';
 
 	let { data, form }: PageProps & { form: ActionData } = $props();
 
 	let isCreateModalOpen = $state(false);
+	let isEditModalOpen = $state(false);
+	let isDeleteModalOpen = $state(false);
 	let isSubmitting = $state(false);
 
-	// Form State
+	// Create Form State
 	let accountName = $state('');
 	let accountType = $state<'CASH' | 'REGULAR' | 'SAVINGS'>('REGULAR');
 	let initialBalance = $state('');
 	let accountNumber = $state('');
 	let interestRatePa = $state('2.5');
 
+	// Edit Form State
+	let editingAccountId = $state('');
+	let editAccountName = $state('');
+	let editAccountType = $state<'CASH' | 'REGULAR' | 'SAVINGS'>('REGULAR');
+	let editBalance = $state('');
+	let editAccountNumber = $state('');
+	let editInterestRatePa = $state('');
+
+	// Delete Target State
+	let targetAccountToDelete = $state<(typeof data.financialAccounts)[number] | null>(null);
+
 	// Realtime instant validation errors
 	let nameError = $state('');
 	let balanceError = $state('');
+	let editNameError = $state('');
+	let editBalanceError = $state('');
 
 	function validateNameRealtime(): void {
-		if (!accountName.trim()) {
-			nameError = 'Nama rekening wajib diisi.';
-		} else if (accountName.trim().length < 2) {
-			nameError = 'Nama rekening minimal 2 karakter.';
-		} else {
-			nameError = '';
-		}
+		nameError = validateFieldValue(createAccountSchema, 'name', accountName);
 	}
 
 	function validateBalanceRealtime(): void {
-		const numericValue = parseFloat(initialBalance);
-		if (initialBalance !== '' && (isNaN(numericValue) || numericValue < 0)) {
-			balanceError = 'Saldo awal tidak boleh negatif.';
-		} else {
-			balanceError = '';
-		}
+		balanceError = validateFieldValue(createAccountSchema, 'balance', initialBalance);
+	}
+
+	function validateEditNameRealtime(): void {
+		editNameError = validateFieldValue(updateAccountSchema, 'name', editAccountName);
+	}
+
+	function validateEditBalanceRealtime(): void {
+		editBalanceError = validateFieldValue(updateAccountSchema, 'balance', editBalance);
+	}
+
+	function openEditModal(accountItem: (typeof data.financialAccounts)[number]): void {
+		editingAccountId = accountItem.id;
+		editAccountName = accountItem.name;
+		editAccountType = accountItem.type;
+		editBalance = String(accountItem.balance);
+		editAccountNumber = accountItem.accountNumber ?? '';
+		editInterestRatePa =
+			accountItem.interestRatePa !== null && accountItem.interestRatePa !== undefined
+				? String(accountItem.interestRatePa)
+				: '';
+		editNameError = '';
+		editBalanceError = '';
+		isEditModalOpen = true;
+	}
+
+	function openDeleteModal(accountItem: (typeof data.financialAccounts)[number]): void {
+		targetAccountToDelete = accountItem;
+		isDeleteModalOpen = true;
 	}
 
 	function formatRupiah(numericAmount: number): string {
@@ -163,24 +198,24 @@
 							<span class="text-[#5E5B66]">ID: {accountItem.id.slice(0, 10)}</span>
 						{/if}
 
-						<form
-							method="POST"
-							action="?/deleteAccount"
-							use:enhance={() => {
-								return async ({ update }) => {
-									await update();
-								};
-							}}
-						>
-							<input type="hidden" name="accountId" value={accountItem.id} />
+						<div class="flex items-center gap-1">
 							<button
-								type="submit"
+								type="button"
+								onclick={() => openEditModal(accountItem)}
+								class="rounded-lg p-1.5 text-[#8E8B96] transition-colors hover:bg-white/10 hover:text-[#DFC18A]"
+								title="Edit Rekening"
+							>
+								<Icon name="edit" size={16} />
+							</button>
+							<button
+								type="button"
+								onclick={() => openDeleteModal(accountItem)}
 								class="rounded-lg p-1.5 text-[#5E5B66] transition-colors hover:bg-red-500/10 hover:text-red-400"
 								title="Hapus Rekening"
 							>
 								<Icon name="delete_outline" size={17} />
 							</button>
-						</form>
+						</div>
 					</div>
 				</Card>
 			{/each}
@@ -214,10 +249,19 @@
 			action="?/createAccount"
 			use:enhance={() => {
 				isSubmitting = true;
-				return async ({ update }) => {
+				return async ({ result, update }) => {
 					await update();
 					isSubmitting = false;
-					isCreateModalOpen = false;
+					if (result.type === 'success') {
+						toast.success('Rekening berhasil disimpan.', 'Rekening Dibuat');
+						isCreateModalOpen = false;
+						accountName = '';
+						initialBalance = '';
+						accountNumber = '';
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal menyimpan rekening.', 'Operasi Gagal');
+					}
 				};
 			}}
 			class="space-y-4"
@@ -287,6 +331,176 @@
 						/>
 					</FormField>
 				{/if}
+			</div>
+		</form>
+	</ModalDialog>
+
+	<!-- Edit Account Modal -->
+	<ModalDialog
+		isOpen={isEditModalOpen}
+		title="Ubah Data Rekening"
+		onclose={() => (isEditModalOpen = false)}
+	>
+		{#snippet footer()}
+			<Button variant="ghost" onclick={() => (isEditModalOpen = false)}>Batal</Button>
+			<Button
+				type="submit"
+				form="edit-account-form"
+				variant="primary"
+				disabled={isSubmitting || !!editNameError || !!editBalanceError}
+				isLoading={isSubmitting}
+				loadingText="Menyimpan..."
+			>
+				<Icon name="check" size={16} />
+				<span>Perbarui Rekening</span>
+			</Button>
+		{/snippet}
+
+		<form
+			id="edit-account-form"
+			method="POST"
+			action="?/updateAccount"
+			use:enhance={() => {
+				isSubmitting = true;
+				return async ({ result, update }) => {
+					await update();
+					isSubmitting = false;
+					if (result.type === 'success') {
+						toast.success('Data rekening berhasil diperbarui.', 'Rekening Diperbarui');
+						isEditModalOpen = false;
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal memperbarui rekening.', 'Pembaruan Gagal');
+					}
+				};
+			}}
+			class="space-y-4"
+		>
+			<input type="hidden" name="accountId" value={editingAccountId} />
+
+			<FormField label="Nama Rekening" htmlFor="edit-account-name" required={true}>
+				<Input
+					id="edit-account-name"
+					name="name"
+					type="text"
+					placeholder="mis. BCA Operasional, Tabungan Jenius"
+					bind:value={editAccountName}
+					required={true}
+					errorMessage={editNameError}
+					oninput={validateEditNameRealtime}
+					onblur={validateEditNameRealtime}
+				/>
+			</FormField>
+
+			<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
+				<FormField label="Tipe Rekening" htmlFor="edit-account-type" required={true}>
+					<Select
+						id="edit-account-type"
+						name="type"
+						bind:value={editAccountType}
+						options={[
+							{ value: 'REGULAR', label: 'Operasional / Bank' },
+							{ value: 'SAVINGS', label: 'Tabungan (Berbunga)' },
+							{ value: 'CASH', label: 'Dompet Tunai' }
+						]}
+					/>
+				</FormField>
+
+				<FormField label="Saldo Saat Ini" htmlFor="edit-account-balance" required={true}>
+					<CurrencyInput
+						id="edit-account-balance"
+						name="balance"
+						placeholder="0"
+						bind:value={editBalance}
+						required={true}
+						errorMessage={editBalanceError}
+						oninput={validateEditBalanceRealtime}
+						onblur={validateEditBalanceRealtime}
+					/>
+				</FormField>
+			</div>
+
+			<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
+				<FormField label="Nomor Rekening (Opsional)" htmlFor="edit-account-number">
+					<Input
+						id="edit-account-number"
+						name="accountNumber"
+						type="text"
+						placeholder="mis. 1234567890"
+						bind:value={editAccountNumber}
+					/>
+				</FormField>
+
+				{#if editAccountType === 'SAVINGS'}
+					<FormField label="Suku Bunga (% p.a.)" htmlFor="edit-account-rate">
+						<Input
+							id="edit-account-rate"
+							name="interestRatePa"
+							type="number"
+							step="any"
+							placeholder="2.5"
+							bind:value={editInterestRatePa}
+						/>
+					</FormField>
+				{/if}
+			</div>
+		</form>
+	</ModalDialog>
+
+	<!-- Delete Account Confirmation Modal -->
+	<ModalDialog
+		isOpen={isDeleteModalOpen}
+		title="Hapus Rekening?"
+		onclose={() => (isDeleteModalOpen = false)}
+	>
+		{#snippet footer()}
+			<Button variant="ghost" onclick={() => (isDeleteModalOpen = false)}>Batal</Button>
+			<Button
+				type="submit"
+				form="delete-account-form"
+				variant="danger"
+				isLoading={isSubmitting}
+				loadingText="Menghapus..."
+			>
+				<Icon name="delete" size={16} />
+				<span>Ya, Hapus Rekening</span>
+			</Button>
+		{/snippet}
+
+		<form
+			id="delete-account-form"
+			method="POST"
+			action="?/deleteAccount"
+			use:enhance={() => {
+				isSubmitting = true;
+				return async ({ result, update }) => {
+					await update();
+					isSubmitting = false;
+					if (result.type === 'success') {
+						toast.success('Rekening berhasil dihapus.', 'Rekening Dihapus');
+						isDeleteModalOpen = false;
+						targetAccountToDelete = null;
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal menghapus rekening.', 'Penghapusan Gagal');
+					}
+				};
+			}}
+			class="space-y-3"
+		>
+			<input type="hidden" name="accountId" value={targetAccountToDelete?.id || ''} />
+
+			<div class="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4">
+				<Icon name="warning" size={20} className="text-red-400 shrink-0 mt-0.5" />
+				<div class="text-xs text-[#EAE6DF] space-y-1">
+					<p class="font-medium text-red-200">
+						Anda akan menghapus rekening <strong class="text-white">{targetAccountToDelete?.name}</strong>.
+					</p>
+					<p class="text-[#8E8B96]">
+						Saldo saat ini: <strong class="text-[#DFC18A]">{formatRupiah(targetAccountToDelete?.balance ?? 0)}</strong>.
+						Penghapusan akan ditolak oleh sistem jika rekening ini sudah memiliki catatan riwayat transaksi.
+					</p>
+				</div>
 			</div>
 		</form>
 	</ModalDialog>

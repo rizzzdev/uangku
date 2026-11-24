@@ -2,6 +2,9 @@
 	import { enhance } from '$app/forms';
 	import { Badge, Button, Card, Icon, Input, Select } from '#lib/components/atoms';
 	import { FormField, ModalDialog } from '#lib/components/molecules';
+	import { toast } from '#lib/stores/toast';
+	import { validateFieldValue } from '#lib/utils/validation';
+	import { createBudgetCategorySchema } from '#lib/modules/financial/validator';
 	import type { ActionData, PageProps } from './$types';
 	import type { BudgetCategoryEntity } from '#lib/modules/financial';
 
@@ -92,13 +95,7 @@
 	}
 
 	function validateNameRealtime(): void {
-		if (!nameInput.trim()) {
-			nameErrorMessage = 'Nama kategori wajib diisi.';
-		} else if (nameInput.trim().length < 2) {
-			nameErrorMessage = 'Nama minimal 2 karakter.';
-		} else {
-			nameErrorMessage = '';
-		}
+		nameErrorMessage = validateFieldValue(createBudgetCategorySchema, 'name', nameInput);
 	}
 </script>
 
@@ -296,10 +293,20 @@
 		action={editingCategoryId ? '?/update' : '?/create'}
 		use:enhance={() => {
 			isSubmitting = true;
-			return async ({ update }) => {
+			return async ({ result, update }) => {
 				await update();
 				isSubmitting = false;
-				isAddEditModalOpen = false;
+				if (result.type === 'success') {
+					toast.success(
+						editingCategoryId ? 'Kategori berhasil diperbarui.' : 'Kategori baru berhasil ditambahkan.',
+						'Kategori Tersimpan'
+					);
+					isAddEditModalOpen = false;
+					editingCategoryId = null;
+				} else if (result.type === 'failure') {
+					const failureData = result.data as { errorMessage?: string } | undefined;
+					toast.error(failureData?.errorMessage || 'Gagal menyimpan kategori.', 'Operasi Gagal');
+				}
 			};
 		}}
 		class="space-y-4"
@@ -471,10 +478,17 @@
 			action="?/delete"
 			use:enhance={() => {
 				isSubmitting = true;
-				return async ({ update }) => {
+				return async ({ result, update }) => {
 					await update();
 					isSubmitting = false;
-					isDeleteModalOpen = false;
+					if (result.type === 'success') {
+						toast.success('Kategori berhasil dihapus.', 'Kategori Dihapus');
+						isDeleteModalOpen = false;
+						deletingCategory = null;
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal menghapus kategori.', 'Penghapusan Gagal');
+					}
 				};
 			}}
 		>

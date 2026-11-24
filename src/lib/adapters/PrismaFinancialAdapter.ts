@@ -10,12 +10,14 @@ import type {
 	DebtRecordEntity,
 	DashboardMetricsSummary,
 	CreateAccountDTO,
+	UpdateAccountDTO,
 	CreateBudgetCategoryDTO,
 	UpdateBudgetCategoryDTO,
 	CreateBudgetPeriodDTO,
 	CreateBudgetAllocationDTO,
 	CreateTransactionDTO,
 	CreateDebtRecordDTO,
+	UpdateDebtRecordDTO,
 	RecordDebtPaymentDTO,
 	TransactionFilterDTO,
 	CategoryFlowTypeEnum,
@@ -120,6 +122,43 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			interestRatePa: null,
 			createdAt: createdAccountRecord.createdAt,
 			updatedAt: createdAccountRecord.updatedAt
+		};
+	}
+
+	async updateAccount(accountUpdateData: UpdateAccountDTO): Promise<AccountEntity> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const targetAccount = await prisma.account.findFirst({
+			where: {
+				id: accountUpdateData.id,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (!targetAccount) {
+			throw new Error(`Rekening dengan ID ${accountUpdateData.id} tidak ditemukan.`);
+		}
+
+		const updatedAccountRecord = await prisma.account.update({
+			where: { id: targetAccount.id },
+			data: {
+				name: accountUpdateData.name,
+				type: accountUpdateData.type,
+				accountNumber: accountUpdateData.accountNumber || null,
+				...(accountUpdateData.balance !== undefined ? { balance: accountUpdateData.balance } : {})
+			}
+		});
+
+		return {
+			id: updatedAccountRecord.id,
+			name: updatedAccountRecord.name,
+			type: updatedAccountRecord.type,
+			balance: Number(updatedAccountRecord.balance),
+			accountNumber: updatedAccountRecord.accountNumber,
+			interestRatePa: accountUpdateData.interestRatePa || null,
+			createdAt: updatedAccountRecord.createdAt,
+			updatedAt: updatedAccountRecord.updatedAt
 		};
 	}
 
@@ -1303,6 +1342,53 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			notes: createdDebtRecord.notes,
 			createdAt: createdDebtRecord.createdAt,
 			updatedAt: createdDebtRecord.updatedAt
+		};
+	}
+
+	async updateDebtRecord(debtUpdateData: UpdateDebtRecordDTO): Promise<DebtRecordEntity> {
+		const currentUserId = await this.getResolvedUserId();
+
+		const targetDebt = await prisma.debtRecord.findFirst({
+			where: {
+				id: debtUpdateData.id,
+				deletedAt: null,
+				createdBy: currentUserId
+			}
+		});
+
+		if (!targetDebt) {
+			throw new Error(`Catatan utang dengan ID ${debtUpdateData.id} tidak ditemukan.`);
+		}
+
+		let determinedStatus: 'UNPAID' | 'PARTIAL' | 'PAID' = 'UNPAID';
+		if (debtUpdateData.remainingAmount <= 0) {
+			determinedStatus = 'PAID';
+		} else if (debtUpdateData.remainingAmount < debtUpdateData.principalAmount) {
+			determinedStatus = 'PARTIAL';
+		}
+
+		const updatedDebtRecord = await prisma.debtRecord.update({
+			where: { id: targetDebt.id },
+			data: {
+				creditorName: debtUpdateData.creditorName,
+				principalAmount: debtUpdateData.principalAmount,
+				remainingAmount: debtUpdateData.remainingAmount,
+				dueDate: debtUpdateData.dueDate ? new Date(debtUpdateData.dueDate) : null,
+				status: determinedStatus,
+				notes: debtUpdateData.notes || null
+			}
+		});
+
+		return {
+			id: updatedDebtRecord.id,
+			creditorName: updatedDebtRecord.creditorName,
+			principalAmount: Number(updatedDebtRecord.principalAmount),
+			remainingAmount: Number(updatedDebtRecord.remainingAmount),
+			dueDate: updatedDebtRecord.dueDate,
+			status: updatedDebtRecord.status,
+			notes: updatedDebtRecord.notes,
+			createdAt: updatedDebtRecord.createdAt,
+			updatedAt: updatedDebtRecord.updatedAt
 		};
 	}
 

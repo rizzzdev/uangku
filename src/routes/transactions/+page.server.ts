@@ -1,6 +1,12 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { container } from '#lib/container';
+import { validateFormData } from '#lib/utils/validation';
+import {
+	createTransactionSchema,
+	updateTransactionSchema,
+	deleteTransactionSchema
+} from '#lib/modules/financial/validator';
 
 export const load: PageServerLoad = async ({ url }) => {
 	const periodMonth = url.searchParams.get('month') || '2026-11';
@@ -43,93 +49,62 @@ export const load: PageServerLoad = async ({ url }) => {
 export const actions: Actions = {
 	create: async ({ request }) => {
 		const formData = await request.formData();
-		const type = String(formData.get('type') || 'EXPENSE');
-		const amount = parseFloat(String(formData.get('amount') || '0'));
-		const accountId = String(formData.get('accountId') || '');
-		const toAccountId = formData.get('toAccountId') ? String(formData.get('toAccountId')) : null;
-		const categoryId = formData.get('categoryId') ? String(formData.get('categoryId')) : null;
-		const debtRecordId = formData.get('debtRecordId') ? String(formData.get('debtRecordId')) : null;
-		const description = String(formData.get('description') || '').trim();
-		const transactionDate = String(
-			formData.get('transactionDate') || new Date().toISOString().slice(0, 10)
-		);
+		const validationResult = validateFormData(createTransactionSchema, formData);
+
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
+		}
+
 		const receiptFile = formData.get('receipt') as File | null;
-
-		if (!amount || amount <= 0) {
-			return fail(400, { errorMessage: 'Nominal transaksi harus lebih besar dari 0.' });
-		}
-		if (!description || description.length < 3) {
-			return fail(400, { errorMessage: 'Keterangan transaksi minimal 3 karakter.' });
-		}
-		if (!accountId) {
-			return fail(400, { errorMessage: 'Rekening asal wajib dipilih.' });
-		}
-
 		let receiptPath: string | null = null;
 		if (receiptFile && receiptFile.size > 0) {
-			const buffer = Buffer.from(await receiptFile.arrayBuffer());
-			const storedMeta = await container.fileStorageService.uploadReceipt(
-				buffer,
+			const fileBuffer = Buffer.from(await receiptFile.arrayBuffer());
+			const storedMetadata = await container.fileStorageService.uploadReceipt(
+				fileBuffer,
 				receiptFile.name,
 				receiptFile.type || 'image/webp'
 			);
-			receiptPath = storedMeta.publicUrl;
+			receiptPath = storedMetadata.publicUrl;
 		}
 
 		try {
 			await container.financialService.createTransaction(
 				{
-					type: type as 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'DEBT_PAYMENT',
-					amount,
-					accountId,
-					toAccountId,
-					categoryId,
-					debtRecordId,
-					transactionDate,
-					description
+					type: validationResult.data.type,
+					amount: validationResult.data.amount,
+					accountId: validationResult.data.accountId,
+					toAccountId: validationResult.data.toAccountId ?? null,
+					categoryId: validationResult.data.categoryId ?? null,
+					debtRecordId: validationResult.data.debtRecordId ?? null,
+					transactionDate: validationResult.data.transactionDate,
+					description: validationResult.data.description
 				},
 				receiptPath
 			);
 
 			return { success: true };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Gagal menyimpan transaksi.';
-			return fail(400, { errorMessage: message });
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error ? caughtError.message : 'Gagal menyimpan transaksi.';
+			return fail(400, { errorMessage: displayMessage });
 		}
 	},
 
 	update: async ({ request }) => {
 		const formData = await request.formData();
-		const transactionId = String(formData.get('transactionId') || '');
-		const transactionType = String(formData.get('type') || 'EXPENSE');
-		const transactionAmount = parseFloat(String(formData.get('amount') || '0'));
-		const sourceAccountId = String(formData.get('accountId') || '');
-		const destinationAccountId = formData.get('toAccountId')
-			? String(formData.get('toAccountId'))
-			: null;
-		const budgetCategoryId = formData.get('categoryId') ? String(formData.get('categoryId')) : null;
-		const associatedDebtRecordId = formData.get('debtRecordId')
-			? String(formData.get('debtRecordId'))
-			: null;
-		const transactionDescription = String(formData.get('description') || '').trim();
-		const formattedTransactionDate = String(
-			formData.get('transactionDate') || new Date().toISOString().slice(0, 10)
-		);
+		const validationResult = validateFormData(updateTransactionSchema, formData);
+
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
+		}
+
 		const receiptFile = formData.get('receipt') as File | null;
-
-		if (!transactionId) {
-			return fail(400, { errorMessage: 'ID transaksi tidak valid.' });
-		}
-		if (!transactionAmount || transactionAmount <= 0) {
-			return fail(400, { errorMessage: 'Nominal transaksi harus lebih besar dari 0.' });
-		}
-		if (!transactionDescription || transactionDescription.length < 3) {
-			return fail(400, { errorMessage: 'Keterangan transaksi minimal 3 karakter.' });
-		}
-		if (!sourceAccountId) {
-			return fail(400, { errorMessage: 'Rekening asal wajib dipilih.' });
-		}
-
 		let uploadedReceiptPath: string | null | undefined = undefined;
 		if (receiptFile && receiptFile.size > 0) {
 			const fileBuffer = Buffer.from(await receiptFile.arrayBuffer());
@@ -143,37 +118,48 @@ export const actions: Actions = {
 
 		try {
 			await container.financialService.updateTransaction(
-				transactionId,
+				validationResult.data.transactionId,
 				{
-					type: transactionType as 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'DEBT_PAYMENT',
-					amount: transactionAmount,
-					accountId: sourceAccountId,
-					toAccountId: destinationAccountId,
-					categoryId: budgetCategoryId,
-					debtRecordId: associatedDebtRecordId,
-					transactionDate: formattedTransactionDate,
-					description: transactionDescription
+					type: validationResult.data.type,
+					amount: validationResult.data.amount,
+					accountId: validationResult.data.accountId,
+					toAccountId: validationResult.data.toAccountId ?? null,
+					categoryId: validationResult.data.categoryId ?? null,
+					debtRecordId: validationResult.data.debtRecordId ?? null,
+					transactionDate: validationResult.data.transactionDate,
+					description: validationResult.data.description
 				},
 				uploadedReceiptPath
 			);
 
 			return { success: true };
-		} catch (executionError) {
+		} catch (caughtExecutionError) {
 			const caughtErrorMessage =
-				executionError instanceof Error ? executionError.message : 'Gagal memperbarui transaksi.';
+				caughtExecutionError instanceof Error
+					? caughtExecutionError.message
+					: 'Gagal memperbarui transaksi.';
 			return fail(400, { errorMessage: caughtErrorMessage });
 		}
 	},
 
 	delete: async ({ request }) => {
 		const formData = await request.formData();
-		const transactionId = String(formData.get('transactionId') || '');
+		const validationResult = validateFormData(deleteTransactionSchema, formData);
 
-		if (!transactionId) {
-			return fail(400, { errorMessage: 'ID transaksi tidak valid.' });
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
 		}
 
-		await container.financialService.deleteTransaction(transactionId);
-		return { success: true };
+		try {
+			await container.financialService.deleteTransaction(validationResult.data.transactionId);
+			return { success: true };
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error ? caughtError.message : 'Gagal menghapus transaksi.';
+			return fail(400, { errorMessage: displayMessage });
+		}
 	}
 };

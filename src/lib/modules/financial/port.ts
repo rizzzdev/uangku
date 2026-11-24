@@ -10,10 +10,12 @@ import type {
 } from './types';
 import type {
 	CreateAccountDTO,
+	UpdateAccountDTO,
 	CreateBudgetAllocationDTO,
 	CreateBudgetCategoryDTO,
 	CreateBudgetPeriodDTO,
 	CreateDebtRecordDTO,
+	UpdateDebtRecordDTO,
 	CreateTransactionDTO,
 	PaginatedResult,
 	RecordDebtPaymentDTO,
@@ -26,6 +28,7 @@ export interface FinancialDataPort {
 	listAccounts(): Promise<AccountEntity[]>;
 	getAccountById(accountId: string): Promise<AccountEntity | null>;
 	createAccount(dto: CreateAccountDTO): Promise<AccountEntity>;
+	updateAccount(dto: UpdateAccountDTO): Promise<AccountEntity>;
 	deleteAccount(accountId: string): Promise<void>;
 
 	// Budget Categories
@@ -63,6 +66,7 @@ export interface FinancialDataPort {
 	listDebtRecords(): Promise<DebtRecordEntity[]>;
 	getDebtRecordById(debtId: string): Promise<DebtRecordEntity | null>;
 	createDebtRecord(dto: CreateDebtRecordDTO): Promise<DebtRecordEntity>;
+	updateDebtRecord(dto: UpdateDebtRecordDTO): Promise<DebtRecordEntity>;
 	recordDebtPayment(
 		dto: RecordDebtPaymentDTO,
 		receiptPath?: string | null

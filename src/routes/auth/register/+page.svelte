@@ -2,6 +2,9 @@
 	import { enhance } from '$app/forms';
 	import { Button, Card, Icon, Input } from '#lib/components/atoms';
 	import { FormField } from '#lib/components/molecules';
+	import { toast } from '#lib/stores/toast';
+	import { validateFieldValue } from '#lib/utils/validation';
+	import { registerUserSchema } from '#lib/modules/auth/validator';
 	import type { ActionData } from './$types';
 
 	let { form }: { form: ActionData } = $props();
@@ -21,60 +24,32 @@
 	let confirmPasswordError = $state('');
 
 	function validateFullNameRealtime(): void {
-		if (!fullNameInput.trim()) {
-			fullNameError = 'Nama lengkap tidak boleh kosong.';
-		} else if (fullNameInput.trim().length < 2) {
-			fullNameError = 'Nama lengkap minimal 2 karakter.';
-		} else {
-			fullNameError = '';
-		}
+		fullNameError = validateFieldValue(registerUserSchema, 'fullName', fullNameInput);
 	}
 
 	function validateUsernameRealtime(): void {
-		const trimmed = usernameInput.trim();
-		if (!trimmed) {
-			usernameError = 'Username tidak boleh kosong.';
-		} else if (trimmed.length < 3) {
-			usernameError = 'Username minimal 3 karakter.';
-		} else if (!/^[a-zA-Z0-9_]+$/.test(trimmed)) {
-			usernameError = 'Username hanya boleh huruf, angka, dan underscore.';
-		} else {
-			usernameError = '';
-		}
+		usernameError = validateFieldValue(registerUserSchema, 'username', usernameInput);
 	}
 
 	function validateEmailRealtime(): void {
-		const trimmed = emailInput.trim();
-		if (!trimmed) {
-			emailError = 'Email tidak boleh kosong.';
-		} else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-			emailError = 'Format email tidak valid.';
-		} else {
-			emailError = '';
-		}
+		emailError = validateFieldValue(registerUserSchema, 'email', emailInput);
 	}
 
 	function validatePasswordRealtime(): void {
-		if (!passwordInput) {
-			passwordError = 'Password tidak boleh kosong.';
-		} else if (passwordInput.length < 6) {
-			passwordError = 'Password minimal 6 karakter.';
-		} else {
-			passwordError = '';
-		}
-
+		passwordError = validateFieldValue(registerUserSchema, 'password', passwordInput);
 		if (confirmPasswordInput) {
 			validateConfirmPasswordRealtime();
 		}
 	}
 
 	function validateConfirmPasswordRealtime(): void {
-		if (!confirmPasswordInput) {
-			confirmPasswordError = 'Konfirmasi password tidak boleh kosong.';
-		} else if (confirmPasswordInput !== passwordInput) {
+		confirmPasswordError = validateFieldValue(
+			registerUserSchema,
+			'confirmPassword',
+			confirmPasswordInput
+		);
+		if (!confirmPasswordError && passwordInput && confirmPasswordInput !== passwordInput) {
 			confirmPasswordError = 'Konfirmasi password tidak cocok dengan password.';
-		} else {
-			confirmPasswordError = '';
 		}
 	}
 
@@ -128,9 +103,13 @@
 			method="POST"
 			use:enhance={() => {
 				isSubmitting = true;
-				return async ({ update }) => {
+				return async ({ result, update }) => {
 					await update();
 					isSubmitting = false;
+					if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Pendaftaran gagal. Periksa data Anda.', 'Registrasi Gagal');
+					}
 				};
 			}}
 			class="space-y-3.5"

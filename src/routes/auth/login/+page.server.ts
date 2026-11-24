@@ -1,6 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { container } from '#lib/container';
+import { validateFormData } from '#lib/utils/validation';
+import { loginCredentialSchema } from '#lib/modules/auth/validator';
 
 export const load: PageServerLoad = async ({ cookies }) => {
 	const sessionToken = cookies.get('session_token');
@@ -20,17 +22,16 @@ export const load: PageServerLoad = async ({ cookies }) => {
 export const actions: Actions = {
 	default: async ({ request, cookies }) => {
 		const formData = await request.formData();
-		const username = String(formData.get('username') || '').trim();
-		const password = String(formData.get('password') || '');
+		const validationResult = validateFormData(loginCredentialSchema, formData);
 
-		// Server-side instant validation
-		if (!username || !password) {
+		if (!validationResult.success) {
 			return fail(400, {
-				errorMessage: 'Username dan password wajib diisi.'
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
 			});
 		}
 
-		const loginResult = await container.authService.login({ username, password });
+		const loginResult = await container.authService.login(validationResult.data);
 
 		if (!loginResult.success || !loginResult.sessionToken) {
 			// OWASP: Zero-credential echo

@@ -1,4 +1,9 @@
-export type { LoginCredentialDTO, RegisterUserDTO } from './validator';
+export type {
+	LoginCredentialDTO,
+	RegisterUserDTO,
+	UpdateProfileDTO,
+	ChangePasswordDTO
+} from './validator';
 
 export interface LoginResultDTO {
 	success: boolean;

@@ -1,6 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { container } from '#lib/container';
+import { validateFormData } from '#lib/utils/validation';
+import { registerUserSchema } from '#lib/modules/auth/validator';
 
 export const load: PageServerLoad = async ({ cookies }) => {
 	const sessionToken = cookies.get('session_token');
@@ -16,31 +18,16 @@ export const load: PageServerLoad = async ({ cookies }) => {
 export const actions: Actions = {
 	default: async ({ request, cookies }) => {
 		const formData = await request.formData();
-		const fullName = String(formData.get('fullName') || '').trim();
-		const username = String(formData.get('username') || '').trim();
-		const email = String(formData.get('email') || '').trim();
-		const password = String(formData.get('password') || '');
-		const confirmPassword = String(formData.get('confirmPassword') || '');
+		const validationResult = validateFormData(registerUserSchema, formData);
 
-		if (!fullName || !username || !email || !password || !confirmPassword) {
+		if (!validationResult.success) {
 			return fail(400, {
-				errorMessage: 'Semua kolom pendaftaran wajib diisi.'
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
 			});
 		}
 
-		if (password !== confirmPassword) {
-			return fail(400, {
-				errorMessage: 'Konfirmasi password tidak cocok dengan password.'
-			});
-		}
-
-		const registrationResult = await container.authService.register({
-			fullName,
-			username,
-			email,
-			password,
-			confirmPassword
-		});
+		const registrationResult = await container.authService.register(validationResult.data);
 
 		if (!registrationResult.success || !registrationResult.sessionToken) {
 			return fail(400, {

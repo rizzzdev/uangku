@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { Badge, Button, Icon, ShimmerSkeleton } from '../atoms';
 	import { EmptyStateAlert, ErrorBanner } from '../molecules';
+	import { toast } from '#lib/stores/toast';
 	import type { TransactionItemView } from './organisms.types';
 
 	interface TransactionTableProperties {
@@ -216,7 +218,25 @@
 									{/if}
 
 									{#if ondelete}
-										<form method="POST" action="?/delete" class="inline">
+										<form
+											method="POST"
+											action="?/delete"
+											class="inline"
+											use:enhance={() => {
+												return async ({ result, update }) => {
+													await update();
+													if (result.type === 'success') {
+														toast.success('Transaksi berhasil dihapus.', 'Transaksi Dihapus');
+													} else if (result.type === 'failure') {
+														const failureData = result.data as { errorMessage?: string } | undefined;
+														toast.error(
+															failureData?.errorMessage || 'Gagal menghapus transaksi.',
+															'Penghapusan Gagal'
+														);
+													}
+												};
+											}}
+										>
 											<input type="hidden" name="transactionId" value={transactionItem.id} />
 											<button
 												type="submit"
@@ -315,7 +335,25 @@
 							{/if}
 
 							{#if ondelete}
-								<form method="POST" action="?/delete" class="inline">
+								<form
+									method="POST"
+									action="?/delete"
+									class="inline"
+									use:enhance={() => {
+										return async ({ result, update }) => {
+											await update();
+											if (result.type === 'success') {
+												toast.success('Transaksi berhasil dihapus.', 'Transaksi Dihapus');
+											} else if (result.type === 'failure') {
+												const failureData = result.data as { errorMessage?: string } | undefined;
+												toast.error(
+													failureData?.errorMessage || 'Gagal menghapus transaksi.',
+													'Penghapusan Gagal'
+												);
+											}
+										};
+									}}
+								>
 									<input type="hidden" name="transactionId" value={transactionItem.id} />
 									<button
 										type="submit"

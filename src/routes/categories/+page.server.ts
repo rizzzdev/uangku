@@ -1,12 +1,22 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { container } from '#lib/container';
+import { validateFormData } from '#lib/utils/validation';
+import {
+	createBudgetCategorySchema,
+	updateBudgetCategoryFormSchema,
+	deleteBudgetCategorySchema
+} from '#lib/modules/financial/validator';
 
 export const load: PageServerLoad = async () => {
 	const allCategories = await container.financialService.getBudgetCategories();
 
-	const expenseCategories = allCategories.filter((cat) => cat.flowType === 'EXPENSE');
-	const incomeCategories = allCategories.filter((cat) => cat.flowType === 'INCOME');
+	const expenseCategories = allCategories.filter(
+		(categoryItem) => categoryItem.flowType === 'EXPENSE'
+	);
+	const incomeCategories = allCategories.filter(
+		(categoryItem) => categoryItem.flowType === 'INCOME'
+	);
 
 	return {
 		categories: allCategories,
@@ -18,86 +28,72 @@ export const load: PageServerLoad = async () => {
 export const actions: Actions = {
 	create: async ({ request }) => {
 		const formData = await request.formData();
-		const name = String(formData.get('name') || '').trim();
-		const flowType = String(formData.get('flowType') || 'EXPENSE') as 'INCOME' | 'EXPENSE';
-		const categoryType = (formData.get('categoryType') || 'MANDATORY') as 'MANDATORY' | 'OPTIONAL';
-		const incomeType = formData.get('incomeType')
-			? (String(formData.get('incomeType')) as 'FIXED' | 'VARIABLE')
-			: null;
-		const iconName = String(formData.get('iconName') || 'category').trim();
-		const colorHex = String(formData.get('colorHex') || '#C9A96A').trim();
+		const validationResult = validateFormData(createBudgetCategorySchema, formData);
 
-		if (!name || name.length < 2) {
-			return fail(400, { errorMessage: 'Nama kategori minimal 2 karakter.' });
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
 		}
 
 		try {
-			await container.financialService.createBudgetCategory({
-				name,
-				flowType,
-				categoryType,
-				incomeType,
-				iconName,
-				colorHex
-			});
-
+			await container.financialService.createBudgetCategory(validationResult.data);
 			return { success: true, message: 'Kategori berhasil ditambahkan.' };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Gagal menambahkan kategori.';
-			return fail(400, { errorMessage: message });
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error ? caughtError.message : 'Gagal menambahkan kategori.';
+			return fail(400, { errorMessage: displayMessage });
 		}
 	},
 
 	update: async ({ request }) => {
 		const formData = await request.formData();
-		const id = String(formData.get('id') || '');
-		const name = String(formData.get('name') || '').trim();
-		const flowType = String(formData.get('flowType') || 'EXPENSE') as 'INCOME' | 'EXPENSE';
-		const categoryType = (formData.get('categoryType') || 'MANDATORY') as 'MANDATORY' | 'OPTIONAL';
-		const incomeType = formData.get('incomeType')
-			? (String(formData.get('incomeType')) as 'FIXED' | 'VARIABLE')
-			: null;
-		const iconName = String(formData.get('iconName') || 'category').trim();
-		const colorHex = String(formData.get('colorHex') || '#C9A96A').trim();
+		const validationResult = validateFormData(updateBudgetCategoryFormSchema, formData);
 
-		if (!id) {
-			return fail(400, { errorMessage: 'ID kategori wajib disertakan.' });
-		}
-		if (!name || name.length < 2) {
-			return fail(400, { errorMessage: 'Nama kategori minimal 2 karakter.' });
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
 		}
 
 		try {
-			await container.financialService.updateBudgetCategory(id, {
-				name,
-				flowType,
-				categoryType,
-				incomeType,
-				iconName,
-				colorHex
+			await container.financialService.updateBudgetCategory(validationResult.data.id, {
+				name: validationResult.data.name,
+				flowType: validationResult.data.flowType,
+				categoryType: validationResult.data.categoryType,
+				incomeType: validationResult.data.incomeType,
+				iconName: validationResult.data.iconName,
+				colorHex: validationResult.data.colorHex
 			});
 
 			return { success: true, message: 'Kategori berhasil diperbarui.' };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Gagal memperbarui kategori.';
-			return fail(400, { errorMessage: message });
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error ? caughtError.message : 'Gagal memperbarui kategori.';
+			return fail(400, { errorMessage: displayMessage });
 		}
 	},
 
 	delete: async ({ request }) => {
 		const formData = await request.formData();
-		const id = String(formData.get('id') || '');
+		const validationResult = validateFormData(deleteBudgetCategorySchema, formData);
 
-		if (!id) {
-			return fail(400, { errorMessage: 'ID kategori tidak valid.' });
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
 		}
 
 		try {
-			await container.financialService.deleteBudgetCategory(id);
+			await container.financialService.deleteBudgetCategory(validationResult.data.id);
 			return { success: true, message: 'Kategori berhasil dihapus.' };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Gagal menghapus kategori.';
-			return fail(400, { errorMessage: message });
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error ? caughtError.message : 'Gagal menghapus kategori.';
+			return fail(400, { errorMessage: displayMessage });
 		}
 	}
 };

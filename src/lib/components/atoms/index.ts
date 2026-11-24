@@ -8,3 +8,4 @@ export { default as Badge } from './Badge.svelte';
 export { default as Card } from './Card.svelte';
 export { default as ShimmerSkeleton } from './ShimmerSkeleton.svelte';
 export { default as MetricCard } from './MetricCard.svelte';
+export { default as ToastContainer } from './ToastContainer.svelte';

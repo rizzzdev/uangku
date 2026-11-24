@@ -37,7 +37,8 @@
 		{ href: '/budgets', label: 'Budget', icon: 'pie_chart' },
 		{ href: '/categories', label: 'Kategori', icon: 'category' },
 		{ href: '/debts', label: 'Utang', icon: 'account_balance' },
-		{ href: '/reports', label: 'Rekap & Laporan', icon: 'summarize' }
+		{ href: '/reports', label: 'Rekap & Laporan', icon: 'summarize' },
+		{ href: '/profile', label: 'Profil Pengguna', icon: 'manage_accounts' }
 	];
 </script>
 
@@ -81,8 +82,10 @@
 			<span>Tambah Transaksi</span>
 		</Button>
 
-		<div
-			class="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#17171C] p-3 shadow-xs"
+		<a
+			href="/profile"
+			class="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#17171C] p-3 shadow-xs transition-colors hover:border-[#C9A96A]/40 hover:bg-white/[0.04]"
+			title="Buka Pengaturan Profil Pengguna"
 		>
 			<div
 				class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-[#C9A96A] to-[#DFC18A] text-xs font-bold text-[#14110A] select-none"
@@ -95,7 +98,8 @@
 				</span>
 				<span class="mt-0.5 truncate text-[10px] text-[#8E8B96]">{username}</span>
 			</div>
-		</div>
+			<Icon name="chevron_right" size={16} className="text-[#5E5B66]" />
+		</a>
 
 		<!-- Clear Logout Button with Text and Icon -->
 		<form method="POST" action="/auth/logout" class="w-full">

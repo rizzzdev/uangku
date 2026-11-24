@@ -1,9 +1,11 @@
 import type {
 	AuthPort,
 	AuthenticatedUser,
+	ChangePasswordDTO,
 	LoginCredentialDTO,
 	LoginResultDTO,
 	RegisterUserDTO,
+	UpdateProfileDTO,
 	UserSession
 } from '#lib/modules/auth';
 
@@ -143,5 +145,71 @@ export class InMemoryAuthAdapter implements AuthPort {
 
 	async getDefaultSeedUser(): Promise<AuthenticatedUser> {
 		return this.seedUser;
+	}
+
+	async getUserById(userId: string): Promise<AuthenticatedUser | null> {
+		for (const storedAccount of this.usersStore.values()) {
+			if (storedAccount.user.id === userId) {
+				return { ...storedAccount.user };
+			}
+		}
+		if (userId === this.seedUser.id) {
+			return { ...this.seedUser };
+		}
+		return null;
+	}
+
+	async updateUserProfile(
+		userId: string,
+		profileData: UpdateProfileDTO
+	): Promise<AuthenticatedUser> {
+		const normalizedUsername = profileData.username.toLowerCase().trim();
+
+		for (const [existingUsername, storedAccount] of this.usersStore.entries()) {
+			if (existingUsername === normalizedUsername && storedAccount.user.id !== userId) {
+				throw new Error(`Username "${profileData.username}" sudah digunakan oleh pengguna lain.`);
+			}
+		}
+
+		let matchedAccount: StoredUserAccount | null = null;
+		for (const storedAccount of this.usersStore.values()) {
+			if (storedAccount.user.id === userId) {
+				matchedAccount = storedAccount;
+				break;
+			}
+		}
+
+		if (!matchedAccount) {
+			if (userId === this.seedUser.id) {
+				this.seedUser.fullName = profileData.fullName.trim();
+				this.seedUser.username = normalizedUsername;
+				return { ...this.seedUser };
+			}
+			throw new Error('Pengguna tidak ditemukan.');
+		}
+
+		matchedAccount.user.fullName = profileData.fullName.trim();
+		matchedAccount.user.username = normalizedUsername;
+		return { ...matchedAccount.user };
+	}
+
+	async changeUserPassword(userId: string, passwordData: ChangePasswordDTO): Promise<void> {
+		let matchedAccount: StoredUserAccount | null = null;
+		for (const storedAccount of this.usersStore.values()) {
+			if (storedAccount.user.id === userId) {
+				matchedAccount = storedAccount;
+				break;
+			}
+		}
+
+		if (!matchedAccount) {
+			throw new Error('Pengguna tidak ditemukan.');
+		}
+
+		if (matchedAccount.passwordPlainText !== passwordData.currentPassword) {
+			throw new Error('Kata sandi saat ini tidak cocok.');
+		}
+
+		matchedAccount.passwordPlainText = passwordData.newPassword;
 	}
 }

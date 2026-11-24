@@ -5,9 +5,11 @@
 	interface DebtCardGridProperties {
 		debtRecords: DebtCardItem[];
 		onopenpayment?: (debtRecord: DebtCardItem) => void;
+		oneditdebt?: (debtRecord: DebtCardItem) => void;
+		ondeletedebt?: (debtRecord: DebtCardItem) => void;
 	}
 
-	const { debtRecords, onopenpayment }: DebtCardGridProperties = $props();
+	const { debtRecords, onopenpayment, oneditdebt, ondeletedebt }: DebtCardGridProperties = $props();
 
 	function formatRupiah(numericAmount: number): string {
 		return new Intl.NumberFormat('id-ID', {
@@ -100,18 +102,43 @@
 				{/if}
 			</div>
 
-			<div class="mt-4 flex items-center justify-between border-t border-white/[0.07] pt-4">
+			<div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-4">
 				<span class="text-xs text-[#5E5B66]">ID: {debtItem.id.slice(0, 8)}</span>
-				{#if debtItem.status !== 'PAID' && onopenpayment}
-					<Button
-						variant="secondary"
-						onclick={() => onopenpayment(debtItem)}
-						className="text-xs py-1.5 px-3 bg-[#C9A96A]/10 border-[#C9A96A]/30 text-[#DFC18A] hover:bg-[#C9A96A] hover:text-[#14110A]"
-					>
-						<Icon name="payments" size={15} />
-						<span>Bayar Cicilan</span>
-					</Button>
-				{/if}
+				<div class="flex items-center gap-2">
+					{#if oneditdebt}
+						<Button
+							variant="secondary"
+							onclick={() => oneditdebt(debtItem)}
+							className="text-xs py-1.5 px-3 gap-1.5 font-medium border-white/10 hover:border-white/20 text-[#8E8B96] hover:text-[#F2F0EA]"
+							title="Ubah Catatan Utang"
+						>
+							<Icon name="edit" size={14} />
+							<span>Ubah</span>
+						</Button>
+					{/if}
+					{#if ondeletedebt}
+						<Button
+							variant="danger"
+							onclick={() => ondeletedebt(debtItem)}
+							className="text-xs py-1.5 px-3 gap-1.5 font-medium"
+							title="Hapus Catatan Utang"
+						>
+							<Icon name="delete_outline" size={14} />
+							<span>Hapus</span>
+						</Button>
+					{/if}
+					{#if debtItem.status !== 'PAID' && onopenpayment}
+						<Button
+							variant="primary"
+							onclick={() => onopenpayment(debtItem)}
+							className="text-xs py-1.5 px-3.5 gap-1.5 font-semibold"
+							title="Bayar Cicilan"
+						>
+							<Icon name="payments" size={14} />
+							<span>Bayar Cicilan</span>
+						</Button>
+					{/if}
+				</div>
 			</div>
 		</Card>
 	{/each}

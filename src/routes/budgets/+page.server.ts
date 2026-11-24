@@ -1,10 +1,17 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { container } from '#lib/container';
+import { validateFormData } from '#lib/utils/validation';
+import {
+	createBudgetPeriodSchema,
+	createBudgetAllocationSchema,
+	deleteBudgetAllocationSchema
+} from '#lib/modules/financial/validator';
 
 export const load: PageServerLoad = async ({ url }) => {
-	const selectedPeriodKey = url.searchParams.get('period') || '2026-11';
 	const allPeriods = await container.financialService.getBudgetPeriods();
+	const selectedPeriodKey =
+		url.searchParams.get('period') || allPeriods[0]?.periodKey || '2026-11';
 	const currentPeriod =
 		(await container.financialService.getBudgetPeriodByKey(selectedPeriodKey)) || allPeriods[0];
 
@@ -14,11 +21,32 @@ export const load: PageServerLoad = async ({ url }) => {
 	const categories = await container.financialService.getBudgetCategories('EXPENSE');
 	const financialAccounts = await container.financialService.getAccounts();
 
-	const totalAllocated = allocations.reduce((sum, item) => sum + item.allocatedAmount, 0);
+	// Realized financial metrics for this period
+	const periodMetrics = await container.financialService.getDashboardMetrics(selectedPeriodKey);
+	const realizedIncome = periodMetrics.monthlyIncome;
+	const realizedExpense = periodMetrics.monthlyExpense;
+
+	const totalAllocated = allocations.reduce(
+		(runningSum, allocationItem) => runningSum + allocationItem.allocatedAmount,
+		0
+	);
+	const totalSpentInAllocations = allocations.reduce(
+		(runningSum, allocationItem) => runningSum + (allocationItem.spentAmount || 0),
+		0
+	);
 	const totalTargetIncome = currentPeriod
 		? currentPeriod.targetIncomeFix + currentPeriod.targetIncomePot
 		: 0;
-	const unallocatedAmount = Math.max(0, totalTargetIncome - totalAllocated);
+
+	// Liquid operating cash: available funds in operational and cash accounts (excludes locked savings)
+	const liquidOperatingCash = financialAccounts
+		.filter((accountItem) => accountItem.type === 'REGULAR' || accountItem.type === 'CASH')
+		.reduce((runningTotal, accountItem) => runningTotal + accountItem.balance, 0);
+
+	// Net balance: Realized income minus total planned budget allocations
+	const netAllocationBalance = realizedIncome - totalAllocated;
+	// Net cashflow: Realized income minus actual realized expenses
+	const cashflowBalance = realizedIncome - realizedExpense;
 
 	return {
 		allPeriods,
@@ -28,9 +56,14 @@ export const load: PageServerLoad = async ({ url }) => {
 		financialAccounts,
 		selectedPeriodKey,
 		summary: {
+			realizedIncome,
+			realizedExpense,
+			liquidOperatingCash,
 			totalAllocated,
+			totalSpentInAllocations,
 			totalTargetIncome,
-			unallocatedAmount
+			netAllocationBalance,
+			cashflowBalance
 		}
 	};
 };
@@ -38,74 +71,68 @@ export const load: PageServerLoad = async ({ url }) => {
 export const actions: Actions = {
 	createPeriod: async ({ request }) => {
 		const formData = await request.formData();
-		const periodKey = String(formData.get('periodKey') || '').trim();
-		const targetIncomeFix = parseFloat(String(formData.get('targetIncomeFix') || '0'));
-		const targetIncomePot = parseFloat(String(formData.get('targetIncomePot') || '0'));
-		const autoSweepAccountIdRaw = formData.get('autoSweepAccountId');
-		const autoSweepAccountId = autoSweepAccountIdRaw
-			? String(autoSweepAccountIdRaw).trim() || null
-			: null;
-		const notes = formData.get('notes') ? String(formData.get('notes')) : null;
+		const validationResult = validateFormData(createBudgetPeriodSchema, formData);
 
-		if (!periodKey || !/^\d{4}-\d{2}$/.test(periodKey)) {
-			return fail(400, { errorMessage: 'Format periode harus YYYY-MM.' });
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
 		}
 
 		try {
-			await container.financialService.createBudgetPeriod({
-				periodKey,
-				targetIncomeFix,
-				targetIncomePot,
-				autoSweepAccountId,
-				notes
-			});
+			await container.financialService.createBudgetPeriod(validationResult.data);
 			return { success: true };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Gagal membuat periode anggaran.';
-			return fail(400, { errorMessage: message });
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error ? caughtError.message : 'Gagal membuat periode anggaran.';
+			return fail(400, { errorMessage: displayMessage });
 		}
 	},
 
 	setAllocation: async ({ request }) => {
 		const formData = await request.formData();
-		const periodId = String(formData.get('periodId') || '');
-		const categoryId = String(formData.get('categoryId') || '');
-		const allocatedAmount = parseFloat(String(formData.get('allocatedAmount') || '0'));
+		const validationResult = validateFormData(createBudgetAllocationSchema, formData);
 
-		if (!periodId || !categoryId) {
-			return fail(400, { errorMessage: 'Periode dan kategori wajib dipilih.' });
-		}
-		if (allocatedAmount < 0) {
-			return fail(400, { errorMessage: 'Nominal alokasi tidak boleh negatif.' });
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
 		}
 
 		try {
-			await container.financialService.setBudgetAllocation({
-				periodId,
-				categoryId,
-				allocatedAmount
-			});
+			await container.financialService.setBudgetAllocation(validationResult.data);
 			return { success: true };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Gagal menetapkan alokasi anggaran.';
-			return fail(400, { errorMessage: message });
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error
+					? caughtError.message
+					: 'Gagal menetapkan alokasi anggaran.';
+			return fail(400, { errorMessage: displayMessage });
 		}
 	},
 
 	deleteAllocation: async ({ request }) => {
 		const formData = await request.formData();
-		const allocationId = String(formData.get('allocationId') || '');
+		const validationResult = validateFormData(deleteBudgetAllocationSchema, formData);
 
-		if (!allocationId) {
-			return fail(400, { errorMessage: 'ID alokasi anggaran tidak valid.' });
+		if (!validationResult.success) {
+			return fail(400, {
+				errorMessage: validationResult.errorMessage,
+				fieldErrors: validationResult.fieldErrors
+			});
 		}
 
 		try {
-			await container.financialService.deleteBudgetAllocation(allocationId);
+			await container.financialService.deleteBudgetAllocation(validationResult.data.allocationId);
 			return { success: true };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Gagal menghapus alokasi anggaran.';
-			return fail(400, { errorMessage: message });
+		} catch (caughtError) {
+			const displayMessage =
+				caughtError instanceof Error
+					? caughtError.message
+					: 'Gagal menghapus alokasi anggaran.';
+			return fail(400, { errorMessage: displayMessage });
 		}
 	}
 };

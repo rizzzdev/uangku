@@ -4,12 +4,17 @@
 	import { Button, Card, CurrencyInput, Icon, Input, Select } from '#lib/components/atoms';
 	import { FormField, ModalDialog } from '#lib/components/molecules';
 	import { BudgetAllocationGrid } from '#lib/components/organisms';
+	import type { BudgetAllocationCardItem } from '#lib/components/organisms/organisms.types';
+	import { toast } from '#lib/stores/toast';
+	import { validateFieldValue } from '#lib/utils/validation';
+	import { createBudgetAllocationSchema } from '#lib/modules/financial/validator';
 	import type { ActionData, PageProps } from './$types';
 
 	let { data, form }: PageProps & { form: ActionData } = $props();
 
 	let isSetModalOpen = $state(false);
 	let isPeriodModalOpen = $state(false);
+	let isDeleteModalOpen = $state(false);
 	let isSubmitting = $state(false);
 
 	// Form State for Set Allocation
@@ -17,13 +22,18 @@
 	let allocatedAmountInput = $state('');
 	let amountError = $state('');
 
+	// Delete Target State
+	let targetAllocationToDelete = $state<BudgetAllocationCardItem | null>(null);
+
 	// Form State for Period & Auto-Sweep
+	let mainPeriodKey = $state('');
 	let periodKeyInput = $state('');
 	let periodTargetIncomeFix = $state('');
 	let periodTargetIncomePot = $state('');
 	let selectedAutoSweepAccountId = $state('');
 
 	function syncPeriodFormWithData(): void {
+		mainPeriodKey = data.selectedPeriodKey;
 		periodKeyInput = data.selectedPeriodKey;
 		if (data.currentPeriod) {
 			periodTargetIncomeFix = String(data.currentPeriod.targetIncomeFix);
@@ -39,6 +49,12 @@
 	$effect(() => {
 		syncPeriodFormWithData();
 	});
+
+	function handleMainPeriodChange(): void {
+		if (mainPeriodKey) {
+			goto(`/budgets?period=${mainPeriodKey}`);
+		}
+	}
 
 	function openPeriodDialog(): void {
 		syncPeriodFormWithData();
@@ -77,12 +93,11 @@
 	});
 
 	function validateAllocationRealtime(): void {
-		const numericValue = parseFloat(allocatedAmountInput);
-		if (allocatedAmountInput !== '' && (isNaN(numericValue) || numericValue < 0)) {
-			amountError = 'Nominal alokasi tidak boleh negatif.';
-		} else {
-			amountError = '';
-		}
+		amountError = validateFieldValue(
+			createBudgetAllocationSchema,
+			'allocatedAmount',
+			allocatedAmountInput
+		);
 	}
 
 	function formatRupiah(numericAmount: number): string {
@@ -94,9 +109,22 @@
 		}).format(numericAmount);
 	}
 
+	function openEditAllocationDialog(allocationItem: BudgetAllocationCardItem): void {
+		selectedCategoryId = allocationItem.categoryId;
+		allocatedAmountInput = String(allocationItem.allocatedAmount);
+		amountError = '';
+		isSetModalOpen = true;
+	}
+
+	function openDeleteAllocationDialog(allocationItem: BudgetAllocationCardItem): void {
+		targetAllocationToDelete = allocationItem;
+		isDeleteModalOpen = true;
+	}
+
 	const formattedAllocations = $derived(
 		data.allocations.map((alloc) => ({
 			id: alloc.id,
+			categoryId: alloc.categoryId,
 			categoryName: alloc.category?.name || 'Kategori',
 			categoryType: alloc.category?.categoryType || 'MANDATORY',
 			iconName: alloc.category?.iconName || 'category',
@@ -105,36 +133,90 @@
 			spentAmount: alloc.spentAmount || 0
 		}))
 	);
+
+	const isSurplus = $derived(data.summary.netAllocationBalance >= 0);
+	const absBalance = $derived(Math.abs(data.summary.netAllocationBalance));
+	const isFundedByOperatingCash = $derived(
+		!isSurplus && data.summary.liquidOperatingCash >= data.summary.totalAllocated
+	);
+	const spentPercentage = $derived(
+		data.summary.totalAllocated > 0
+			? Math.round((data.summary.totalSpentInAllocations / data.summary.totalAllocated) * 100)
+			: 0
+	);
+	const percentageOfTarget = $derived(
+		data.summary.totalTargetIncome > 0
+			? Math.round((data.summary.realizedIncome / data.summary.totalTargetIncome) * 100)
+			: 0
+	);
 </script>
 
 <div class="space-y-6">
 	<!-- Header -->
 	<div
-		class="flex flex-col justify-between gap-4 border-b border-white/[0.07] pb-2 sm:flex-row sm:items-center"
+		class="flex flex-col justify-between gap-4 border-b border-white/[0.07] pb-3 sm:flex-row sm:items-center"
 	>
 		<div>
 			<h1 class="font-display text-2xl font-semibold tracking-tight text-[#F2F0EA] sm:text-3xl">
 				Alokasi Anggaran Bulanan
 			</h1>
 			<p class="mt-1 text-xs text-[#8E8B96] sm:text-sm">
-				Atur batasan belanja pos wajib & opsional, target pemasukan, serta simulasikan auto-sweep
-				sisa kuota.
+				Kelola plafon belanja berbasis realisasi kas nyata, pantau proyeksi pemasukan, serta konfigurasikan rekening auto-sweep sisa kuota.
 			</p>
 		</div>
-		<div class="flex items-center gap-2">
-			<Button
-				variant="secondary"
-				onclick={openPeriodDialog}
-				className="text-xs py-2.5"
+
+		<Button
+			variant="primary"
+			onclick={() => (isSetModalOpen = true)}
+			className="text-xs py-2.5 px-4 shadow-sm shrink-0"
+		>
+			<Icon name="add" size={16} />
+			<span>Atur Kuota Pos</span>
+		</Button>
+	</div>
+
+	<!-- Period Selector & Configuration Toolbar -->
+	<div
+		class="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 rounded-2xl border border-white/[0.08] bg-[#141419] p-3.5 sm:p-4 shadow-sm"
+	>
+		<div class="flex items-center gap-3 min-w-0">
+			<div
+				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#C9A96A]/10 text-[#DFC18A] border border-[#C9A96A]/20"
 			>
-				<Icon name="tune" size={16} />
-				<span>Target & Auto-Sweep</span>
-			</Button>
-			<Button variant="primary" onclick={() => (isSetModalOpen = true)} className="text-xs py-2.5">
-				<Icon name="add" size={16} />
-				<span>Atur Kuota Pos</span>
-			</Button>
+				<Icon name="calendar_month" size={20} />
+			</div>
+			<div class="min-w-0 flex-1">
+				<div class="text-[10px] font-bold tracking-wider text-[#8E8B96] uppercase">
+					Periode Anggaran Aktif
+				</div>
+				<div class="mt-1 flex flex-wrap items-center gap-2">
+					<Input
+						id="budget-period"
+						type="month"
+						bind:value={mainPeriodKey}
+						oninput={handleMainPeriodChange}
+						className="w-40 py-1.5 text-xs bg-black/40 border-white/10"
+					/>
+					{#if data.currentPeriod}
+						<span
+							class="inline-flex items-center gap-1 rounded-full border border-[#C9A96A]/30 bg-[#C9A96A]/10 px-2.5 py-0.5 text-[10px] font-semibold text-[#DFC18A]"
+						>
+							<Icon name="check" size={12} />
+							<span>Terkonfigurasi</span>
+						</span>
+					{/if}
+				</div>
+			</div>
 		</div>
+
+		<Button
+			variant="secondary"
+			onclick={openPeriodDialog}
+			className="text-xs py-2 px-3.5 gap-1.5 w-full sm:w-auto justify-center shrink-0 border-white/10 hover:border-white/20"
+		>
+			<Icon name="tune" size={15} />
+			<span>Proyeksi & Auto-Sweep</span>
+		</Button>
 	</div>
 
 	<!-- Server Message Alerts -->
@@ -147,48 +229,183 @@
 		</div>
 	{/if}
 
-	<!-- Target & Unallocated Balance Summary Grid -->
+	<!-- 3 Cashflow Pillars: Pendapatan Riil, Alokasi Belanja, & Status Neraca Periode -->
 	<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-		<Card className="p-5">
-			<span class="text-xs font-semibold tracking-wider text-[#8E8B96] uppercase">
-				Target Pemasukan
-			</span>
-			<div class="money mt-1 font-display text-2xl font-semibold text-emerald-400">
-				{formatRupiah(data.summary.totalTargetIncome)}
+		<!-- Pilar 1: Pendapatan Riil (Kas Masuk) -->
+		<Card className="p-5 flex flex-col justify-between">
+			<div>
+				<div class="flex items-center justify-between">
+					<span class="text-xs font-semibold tracking-wider text-[#8E8B96] uppercase">
+						Pendapatan Riil
+					</span>
+					<div class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
+						<Icon name="payments" size={16} />
+					</div>
+				</div>
+				<div class="money mt-2 font-display text-2xl font-semibold text-emerald-400 sm:text-3xl">
+					{formatRupiah(data.summary.realizedIncome)}
+				</div>
 			</div>
-			<div class="mt-1 text-xs text-[#5E5B66]">
-				Tetap: {formatRupiah(data.currentPeriod?.targetIncomeFix || 0)} • Potensi: {formatRupiah(
-					data.currentPeriod?.targetIncomePot || 0
-				)}
+			<div class="mt-3 flex items-center justify-between border-t border-white/[0.05] pt-2 text-xs text-[#8E8B96]">
+				{#if data.summary.totalTargetIncome > 0}
+					<span>Target: {formatRupiah(data.summary.totalTargetIncome)}</span>
+					<span class="font-medium {percentageOfTarget >= 100 ? 'text-emerald-400' : 'text-[#DFC18A]'}">
+						{percentageOfTarget}%
+					</span>
+				{:else}
+					<span>Total uang masuk tercatat periode ini</span>
+				{/if}
 			</div>
 		</Card>
 
-		<Card className="p-5">
-			<span class="text-xs font-semibold tracking-wider text-[#8E8B96] uppercase">
-				Total Kuota Teralokasi
-			</span>
-			<div class="money mt-1 font-display text-2xl font-semibold text-[#DFC18A]">
-				{formatRupiah(data.summary.totalAllocated)}
+		<!-- Pilar 2: Total Kuota Alokasi (Rencana Belanja) -->
+		<Card className="p-5 flex flex-col justify-between">
+			<div>
+				<div class="flex items-center justify-between">
+					<span class="text-xs font-semibold tracking-wider text-[#8E8B96] uppercase">
+						Total Kuota Alokasi
+					</span>
+					<div class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#C9A96A]/10 text-[#DFC18A]">
+						<Icon name="pie_chart" size={16} />
+					</div>
+				</div>
+				<div class="money mt-2 font-display text-2xl font-semibold text-[#DFC18A] sm:text-3xl">
+					{formatRupiah(data.summary.totalAllocated)}
+				</div>
 			</div>
-			<div class="mt-1 text-xs text-[#5E5B66]">
-				{data.allocations.length} Pos Anggaran Dikonfigurasi
+			<div class="mt-3 flex items-center justify-between border-t border-white/[0.05] pt-2 text-xs text-[#8E8B96]">
+				<span>Realisasi: <strong class="text-[#F2F0EA]">{formatRupiah(data.summary.totalSpentInAllocations)}</strong></span>
+				<span class="font-medium {spentPercentage >= 100 ? 'text-rose-400' : 'text-[#8E8B96]'}">
+					{spentPercentage}% terpakai
+				</span>
 			</div>
 		</Card>
 
-		<Card className="p-5">
-			<span class="text-xs font-semibold tracking-wider text-[#8E8B96] uppercase">
-				Sisa Belum Dialokasikan
-			</span>
-			<div class="money mt-1 font-display text-2xl font-semibold text-[#F2F0EA]">
-				{formatRupiah(data.summary.unallocatedAmount)}
+		<!-- Pilar 3: Status Neraca & Keseimbangan Kas (Adaptive Card) -->
+		<Card
+			className="p-5 flex flex-col justify-between {isSurplus
+				? 'border-emerald-500/20 bg-gradient-to-b from-[#181E1B] to-[#141419]'
+				: isFundedByOperatingCash
+					? 'border-[#C9A96A]/25 bg-gradient-to-b from-[#211E15] to-[#141419]'
+					: 'border-amber-500/25 bg-gradient-to-b from-[#211C15] to-[#141419]'}"
+		>
+			<div>
+				<div class="flex items-center justify-between">
+					<span
+						class="text-xs font-semibold tracking-wider {isSurplus
+							? 'text-emerald-400/90'
+							: isFundedByOperatingCash
+								? 'text-[#DFC18A]'
+								: 'text-amber-400/90'} uppercase"
+					>
+						{isSurplus
+							? 'Surplus Dana Alokasi'
+							: isFundedByOperatingCash
+								? 'Terdanai Kas Operasional'
+								: 'Alokasi Melebihi Total Kas'}
+					</span>
+					<span
+						class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold {isSurplus
+							? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+							: isFundedByOperatingCash
+								? 'bg-[#C9A96A]/15 text-[#DFC18A] border border-[#C9A96A]/30'
+								: 'bg-amber-500/15 text-amber-400 border border-amber-500/30'}"
+					>
+						<Icon
+							name={isSurplus
+								? 'check_circle'
+								: isFundedByOperatingCash
+									? 'account_balance_wallet'
+									: 'info'}
+							size={12}
+						/>
+						<span>
+							{isSurplus
+								? 'Terdanai Penuh'
+								: isFundedByOperatingCash
+									? 'Kas Berjalan Aman'
+									: 'Didanai Saldo Rekening'}
+						</span>
+					</span>
+				</div>
+				<div
+					class="money mt-2 font-display text-2xl font-semibold sm:text-3xl {isSurplus
+						? 'text-[#F2F0EA]'
+						: isFundedByOperatingCash
+							? 'text-[#DFC18A]'
+							: 'text-amber-300'}"
+				>
+					{isSurplus ? `+${formatRupiah(absBalance)}` : `-${formatRupiah(absBalance)}`}
+				</div>
 			</div>
-			<div class="mt-1 text-xs text-[#5E5B66]">
-				{data.summary.unallocatedAmount > 0
-					? 'Dapat dialokasikan ke pos lain'
-					: 'Seluruh target terdistribusi'}
+			<div
+				class="mt-3 text-xs {isSurplus
+					? 'text-emerald-300/70'
+					: isFundedByOperatingCash
+						? 'text-[#DFC18A]/80'
+						: 'text-amber-300/80'} border-t border-white/[0.05] pt-2"
+			>
+				{#if isSurplus}
+					<span>Kas masuk mencukupi seluruh kuota & siap ditabung</span>
+				{:else if isFundedByOperatingCash}
+					<span>Didukung Rp {formatRupiah(data.summary.liquidOperatingCash)} saldo kas operasional saat ini</span>
+				{:else}
+					<span>Kekurangan didukung oleh akumulasi saldo rekening</span>
+				{/if}
 			</div>
 		</Card>
 	</div>
+
+	<!-- Contextual Financial Advisory Banners (Bila Defisit Rencana atau Defisit Arus Kas) -->
+	{#if data.summary.netAllocationBalance < 0}
+		<div
+			class="flex items-start gap-3 rounded-2xl border {isFundedByOperatingCash
+				? 'border-[#C9A96A]/30 bg-[#C9A96A]/10 text-[#DFC18A]'
+				: 'border-amber-500/30 bg-amber-500/10 text-amber-200'} p-4 text-xs leading-relaxed"
+		>
+			<div
+				class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl {isFundedByOperatingCash
+					? 'bg-[#C9A96A]/20 text-[#DFC18A]'
+					: 'bg-amber-500/20 text-amber-300'}"
+			>
+				<Icon name={isFundedByOperatingCash ? 'account_balance_wallet' : 'account_balance'} size={18} />
+			</div>
+			<div class="min-w-0 flex-1 space-y-1">
+				<p class="font-semibold {isFundedByOperatingCash ? 'text-[#F2F0EA]' : 'text-amber-100'}">
+					{#if isFundedByOperatingCash}
+						Kondisi Anggaran: Didanai Penuh oleh Saldo Kas Operasional ({formatRupiah(data.summary.liquidOperatingCash)})
+					{:else}
+						Kondisi Neraca: Rencana Alokasi Belanja Melebihi Kas Masuk (-{formatRupiah(absBalance)})
+					{/if}
+				</p>
+				<p class="{isFundedByOperatingCash ? 'text-[#DFC18A]/90' : 'text-amber-200/80'}">
+					{#if isFundedByOperatingCash}
+						Total rencana belanja bulan ini ({formatRupiah(data.summary.totalAllocated)}) sementara didukung penuh oleh akumulasi saldo di dompet & rekening operasional Anda ({formatRupiah(data.summary.liquidOperatingCash)}). Ketika pemasukan baru periode ini dicatatkan, posisi neraca akan otomatis beralih menjadi surplus kas masuk.
+					{:else}
+						Total rencana kuota belanja Anda saat ini lebih besar daripada pemasukan riil yang sudah diterima bulan ini. Kekurangan didanai oleh akumulasi saldo rekening berjalan Anda ({formatRupiah(data.summary.liquidOperatingCash)}). Bila seluruh pendapatan bulan ini belum cair, kondisi ini akan berangsur surplus seiring tercatatnya transaksi pemasukan baru.
+					{/if}
+				</p>
+			</div>
+		</div>
+	{/if}
+
+	{#if data.summary.cashflowBalance < 0}
+		<div
+			class="flex items-start gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs leading-relaxed text-rose-200"
+		>
+			<div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-500/20 text-rose-300">
+				<Icon name="trending_down" size={18} />
+			</div>
+			<div class="min-w-0 flex-1 space-y-1">
+				<p class="font-semibold text-rose-100">
+					Peringatan Arus Kas Riil: Pengeluaran Melampaui Kas Masuk (-{formatRupiah(Math.abs(data.summary.cashflowBalance))})
+				</p>
+				<p class="text-rose-200/80">
+					Realisasi belanja kas keluar bulan ini ({formatRupiah(data.summary.realizedExpense)}) sudah melebihi uang masuk yang diterima ({formatRupiah(data.summary.realizedIncome)}). Saldo kas bersih operasional Anda berkurang bulan ini.
+				</p>
+			</div>
+		</div>
+	{/if}
 
 	<!-- Allocations Grid Component -->
 	<Card className="p-5">
@@ -203,6 +420,8 @@
 		<BudgetAllocationGrid
 			allocations={formattedAllocations}
 			autoSweepTargetAccountName={currentSweepTargetAccount?.name || null}
+			oneditallocation={openEditAllocationDialog}
+			ondeleteallocation={openDeleteAllocationDialog}
 		/>
 	</Card>
 
@@ -233,10 +452,17 @@
 			action="?/setAllocation"
 			use:enhance={() => {
 				isSubmitting = true;
-				return async ({ update }) => {
+				return async ({ result, update }) => {
 					await update();
 					isSubmitting = false;
-					isSetModalOpen = false;
+					if (result.type === 'success') {
+						toast.success('Kuota pos anggaran berhasil disimpan.', 'Anggaran Tersimpan');
+						isSetModalOpen = false;
+						allocatedAmountInput = '';
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal menyimpan kuota anggaran.', 'Alokasi Gagal');
+					}
 				};
 			}}
 			class="space-y-4"
@@ -252,9 +478,9 @@
 					id="alloc-category"
 					name="categoryId"
 					bind:value={selectedCategoryId}
-					options={data.categories.map((c) => ({
-						value: c.id,
-						label: `${c.name} (${c.categoryType === 'MANDATORY' ? 'Pos Wajib' : 'Pos Opsional'})`
+					options={data.categories.map((categoryItem) => ({
+						value: categoryItem.id,
+						label: `${categoryItem.name} (${categoryItem.categoryType === 'MANDATORY' ? 'Pos Wajib' : 'Pos Opsional'})`
 					}))}
 				/>
 			</FormField>
@@ -277,7 +503,7 @@
 	<!-- Modal: Create / Update Period Target & Auto-Sweep -->
 	<ModalDialog
 		isOpen={isPeriodModalOpen}
-		title="Atur Target Pemasukan & Auto-Sweep"
+		title="Konfigurasi Proyeksi & Auto-Sweep"
 		onclose={() => (isPeriodModalOpen = false)}
 	>
 		{#snippet footer()}
@@ -304,15 +530,26 @@
 				return async ({ result, update }) => {
 					await update();
 					isSubmitting = false;
-					isPeriodModalOpen = false;
-					if (result.type === 'success' && periodKeyInput !== data.selectedPeriodKey) {
-						goto(`/budgets?period=${periodKeyInput}`);
+					if (result.type === 'success') {
+						toast.success('Konfigurasi target dan auto-sweep berhasil disimpan.', 'Proyeksi Diperbarui');
+						isPeriodModalOpen = false;
+						if (periodKeyInput !== data.selectedPeriodKey) {
+							goto(`/budgets?period=${periodKeyInput}`);
+						}
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal menyimpan konfigurasi.', 'Pembaruan Gagal');
 					}
 				};
 			}}
 			class="space-y-4"
 		>
-			<FormField label="Periode Anggaran (YYYY-MM)" htmlFor="target-period-key" required={true}>
+			<FormField
+				label="Periode Anggaran (YYYY-MM)"
+				htmlFor="target-period-key"
+				required={true}
+				helperText="Pilih bulan untuk melihat atau mengonfigurasi alokasi anggaran."
+			>
 				<Input
 					id="target-period-key"
 					name="periodKey"
@@ -322,6 +559,10 @@
 					required={true}
 				/>
 			</FormField>
+
+			<div class="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3 text-[11px] text-[#8E8B96] leading-relaxed">
+				<strong class="text-[#DFC18A]">Catatan Proyeksi:</strong> Target pemasukan di bawah berfungsi sebagai tolok ukur (benchmark). Perhitungan neraca dashboard budgeting diprioritaskan otomatis berdasarkan kas riil yang masuk.
+			</div>
 
 			<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
 				<FormField label="Pemasukan Tetap (Gaji)" htmlFor="target-income-fix" required={true}>
@@ -368,6 +609,64 @@
 					]}
 				/>
 			</FormField>
+		</form>
+	</ModalDialog>
+
+	<!-- Delete Allocation Confirmation Modal -->
+	<ModalDialog
+		isOpen={isDeleteModalOpen}
+		title="Hapus Kuota Anggaran?"
+		onclose={() => (isDeleteModalOpen = false)}
+	>
+		{#snippet footer()}
+			<Button variant="ghost" onclick={() => (isDeleteModalOpen = false)}>Batal</Button>
+			<Button
+				type="submit"
+				form="delete-allocation-form"
+				variant="danger"
+				isLoading={isSubmitting}
+				loadingText="Menghapus..."
+			>
+				<Icon name="delete" size={16} />
+				<span>Ya, Hapus Kuota</span>
+			</Button>
+		{/snippet}
+
+		<form
+			id="delete-allocation-form"
+			method="POST"
+			action="?/deleteAllocation"
+			use:enhance={() => {
+				isSubmitting = true;
+				return async ({ result, update }) => {
+					await update();
+					isSubmitting = false;
+					if (result.type === 'success') {
+						toast.success('Kuota anggaran berhasil dihapus.', 'Alokasi Dihapus');
+						isDeleteModalOpen = false;
+						targetAllocationToDelete = null;
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal menghapus alokasi anggaran.', 'Penghapusan Gagal');
+					}
+				};
+			}}
+			class="space-y-3"
+		>
+			<input type="hidden" name="allocationId" value={targetAllocationToDelete?.id || ''} />
+
+			<div class="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4">
+				<Icon name="warning" size={20} className="text-red-400 shrink-0 mt-0.5" />
+				<div class="text-xs text-[#EAE6DF] space-y-1">
+					<p class="font-medium text-red-200">
+						Anda akan menghapus alokasi anggaran untuk kategori <strong class="text-white">{targetAllocationToDelete?.categoryName}</strong>.
+					</p>
+					<p class="text-[#8E8B96]">
+						Batas kuota saat ini: <strong class="text-[#DFC18A]">{formatRupiah(targetAllocationToDelete?.allocatedAmount ?? 0)}</strong>.
+						Kategori tidak akan dihapus, hanya kuota alokasi periode ini yang akan direset.
+					</p>
+				</div>
+			</div>
 		</form>
 	</ModalDialog>
 </div>

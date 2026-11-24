@@ -8,12 +8,14 @@ import type {
 	DebtRecordEntity,
 	DashboardMetricsSummary,
 	CreateAccountDTO,
+	UpdateAccountDTO,
 	CreateBudgetCategoryDTO,
 	UpdateBudgetCategoryDTO,
 	CreateBudgetPeriodDTO,
 	CreateBudgetAllocationDTO,
 	CreateTransactionDTO,
 	CreateDebtRecordDTO,
+	UpdateDebtRecordDTO,
 	RecordDebtPaymentDTO,
 	TransactionFilterDTO,
 	CategoryFlowTypeEnum,
@@ -456,6 +458,24 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 		};
 		this.accounts.push(newAccount);
 		return newAccount;
+	}
+
+	async updateAccount(dto: UpdateAccountDTO): Promise<AccountEntity> {
+		const targetAccount = this.accounts.find((account) => account.id === dto.id);
+		if (!targetAccount) {
+			throw new Error(`Rekening dengan ID ${dto.id} tidak ditemukan.`);
+		}
+		targetAccount.name = dto.name;
+		targetAccount.type = dto.type;
+		targetAccount.accountNumber = dto.accountNumber || null;
+		if (dto.balance !== undefined) {
+			targetAccount.balance = dto.balance;
+		}
+		if (dto.interestRatePa !== undefined) {
+			targetAccount.interestRatePa = dto.interestRatePa;
+		}
+		targetAccount.updatedAt = new Date();
+		return { ...targetAccount };
 	}
 
 	async deleteAccount(accountId: string): Promise<void> {
@@ -932,13 +952,36 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 		);
 	}
 
+	async updateDebtRecord(dto: UpdateDebtRecordDTO): Promise<DebtRecordEntity> {
+		const targetDebt = this.debts.find((debt) => debt.id === dto.id);
+		if (!targetDebt) {
+			throw new Error(`Catatan utang dengan ID ${dto.id} tidak ditemukan.`);
+		}
+		targetDebt.creditorName = dto.creditorName;
+		targetDebt.principalAmount = dto.principalAmount;
+		targetDebt.remainingAmount = dto.remainingAmount;
+		targetDebt.dueDate = dto.dueDate ? new Date(dto.dueDate) : null;
+		targetDebt.notes = dto.notes || null;
+		if (dto.remainingAmount <= 0) {
+			targetDebt.status = 'PAID';
+		} else if (dto.remainingAmount < dto.principalAmount) {
+			targetDebt.status = 'PARTIAL';
+		} else {
+			targetDebt.status = 'UNPAID';
+		}
+		targetDebt.updatedAt = new Date();
+		return { ...targetDebt };
+	}
+
 	async deleteDebtRecord(debtId: string): Promise<void> {
-		const targetDebt = this.debts.find((d) => d.id === debtId);
+		const targetDebt = this.debts.find((debtItem) => debtItem.id === debtId);
 		if (!targetDebt) {
 			return;
 		}
 
-		const relatedPayments = this.transactions.filter((tx) => tx.debtRecordId === debtId);
+		const relatedPayments = this.transactions.filter(
+			(transactionItem) => transactionItem.debtRecordId === debtId
+		);
 		if (relatedPayments.length > 0) {
 			throw new Error(
 				`Catatan utang tidak dapat dihapus karena sudah memiliki ${relatedPayments.length} riwayat transaksi pembayaran cicilan. Hapus transaksi cicilan terkait terlebih dahulu.`

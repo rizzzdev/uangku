@@ -3,16 +3,28 @@
 	import { Button, Card, CurrencyInput, Icon, Input, Select } from '#lib/components/atoms';
 	import { EmptyStateAlert, FormField, ModalDialog } from '#lib/components/molecules';
 	import { DebtCardGrid, type DebtCardItem } from '#lib/components/organisms';
+	import { toast } from '#lib/stores/toast';
+	import { validateFieldValue } from '#lib/utils/validation';
+	import {
+		createDebtRecordSchema,
+		updateDebtRecordSchema,
+		recordDebtPaymentSchema
+	} from '#lib/modules/financial/validator';
 	import type { ActionData, PageProps } from './$types';
 
 	let { data, form }: PageProps & { form: ActionData } = $props();
 
 	let isCreateModalOpen = $state(false);
+	let isEditModalOpen = $state(false);
+	let isDeleteModalOpen = $state(false);
 	let isPayModalOpen = $state(false);
 	let isSubmitting = $state(false);
 
 	// Selected Debt for Payment
 	let targetDebt = $state<DebtCardItem | null>(null);
+
+	// Selected Debt for Deletion
+	let targetDebtToDelete = $state<DebtCardItem | null>(null);
 
 	// Create Form State
 	let creditorName = $state('');
@@ -20,6 +32,14 @@
 	let remainingAmount = $state('');
 	let dueDate = $state('');
 	let debtNotes = $state('');
+
+	// Edit Form State
+	let editDebtId = $state('');
+	let editCreditorName = $state('');
+	let editPrincipalAmount = $state('');
+	let editRemainingAmount = $state('');
+	let editDueDate = $state('');
+	let editDebtNotes = $state('');
 
 	// Payment Form State
 	let paymentAmount = $state('');
@@ -36,32 +56,47 @@
 	// Realtime instant validation errors
 	let creditorError = $state('');
 	let principalError = $state('');
+	let editCreditorError = $state('');
+	let editPrincipalError = $state('');
+	let editRemainingError = $state('');
 	let paymentError = $state('');
 
 	function validateCreditorRealtime(): void {
-		if (!creditorName.trim()) {
-			creditorError = 'Nama kreditur wajib diisi.';
-		} else if (creditorName.trim().length < 2) {
-			creditorError = 'Nama kreditur minimal 2 karakter.';
-		} else {
-			creditorError = '';
-		}
+		creditorError = validateFieldValue(createDebtRecordSchema, 'creditorName', creditorName);
 	}
 
 	function validatePrincipalRealtime(): void {
-		const numericValue = parseFloat(principalAmount);
-		if (!principalAmount || isNaN(numericValue) || numericValue <= 0) {
-			principalError = 'Pokok pinjaman harus lebih besar dari 0.';
-		} else {
-			principalError = '';
-		}
+		principalError = validateFieldValue(createDebtRecordSchema, 'principalAmount', principalAmount);
+	}
+
+	function validateEditCreditorRealtime(): void {
+		editCreditorError = validateFieldValue(updateDebtRecordSchema, 'creditorName', editCreditorName);
+	}
+
+	function validateEditPrincipalRealtime(): void {
+		editPrincipalError = validateFieldValue(
+			updateDebtRecordSchema,
+			'principalAmount',
+			editPrincipalAmount
+		);
+	}
+
+	function validateEditRemainingRealtime(): void {
+		editRemainingError = validateFieldValue(
+			updateDebtRecordSchema,
+			'remainingAmount',
+			editRemainingAmount
+		);
 	}
 
 	function validatePaymentRealtime(): void {
+		const baseError = validateFieldValue(recordDebtPaymentSchema, 'paymentAmount', paymentAmount);
+		if (baseError) {
+			paymentError = baseError;
+			return;
+		}
 		const numericValue = parseFloat(paymentAmount);
-		if (!paymentAmount || isNaN(numericValue) || numericValue <= 0) {
-			paymentError = 'Nominal pembayaran harus lebih besar dari 0.';
-		} else if (targetDebt && numericValue > targetDebt.remainingAmount) {
+		if (targetDebt && numericValue > targetDebt.remainingAmount) {
 			paymentError = `Nominal tidak boleh melebihi sisa utang (Rp ${targetDebt.remainingAmount.toLocaleString('id-ID')}).`;
 		} else {
 			paymentError = '';
@@ -82,6 +117,24 @@
 		paymentAmount = String(selectedDebt.remainingAmount);
 		paymentError = '';
 		isPayModalOpen = true;
+	}
+
+	function openEditDialog(selectedDebt: DebtCardItem): void {
+		editDebtId = selectedDebt.id;
+		editCreditorName = selectedDebt.creditorName;
+		editPrincipalAmount = String(selectedDebt.principalAmount);
+		editRemainingAmount = String(selectedDebt.remainingAmount);
+		editDueDate = selectedDebt.dueDate ? selectedDebt.dueDate.slice(0, 10) : '';
+		editDebtNotes = selectedDebt.notes || '';
+		editCreditorError = '';
+		editPrincipalError = '';
+		editRemainingError = '';
+		isEditModalOpen = true;
+	}
+
+	function openDeleteDialog(selectedDebt: DebtCardItem): void {
+		targetDebtToDelete = selectedDebt;
+		isDeleteModalOpen = true;
 	}
 
 	const formattedDebts: DebtCardItem[] = $derived(
@@ -180,7 +233,12 @@
 			{/snippet}
 		</EmptyStateAlert>
 	{:else}
-		<DebtCardGrid debtRecords={formattedDebts} onopenpayment={openPaymentDialog} />
+		<DebtCardGrid
+			debtRecords={formattedDebts}
+			onopenpayment={openPaymentDialog}
+			oneditdebt={openEditDialog}
+			ondeletedebt={openDeleteDialog}
+		/>
 	{/if}
 
 	<!-- Modal: Create Debt -->
@@ -210,10 +268,21 @@
 			action="?/createDebt"
 			use:enhance={() => {
 				isSubmitting = true;
-				return async ({ update }) => {
+				return async ({ result, update }) => {
 					await update();
 					isSubmitting = false;
-					isCreateModalOpen = false;
+					if (result.type === 'success') {
+						toast.success('Pinjaman berhasil dicatat.', 'Utang Tersimpan');
+						isCreateModalOpen = false;
+						creditorName = '';
+						principalAmount = '';
+						remainingAmount = '';
+						dueDate = '';
+						debtNotes = '';
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal mencatat utang.', 'Operasi Gagal');
+					}
 				};
 			}}
 			class="space-y-4"
@@ -302,10 +371,18 @@
 			enctype="multipart/form-data"
 			use:enhance={() => {
 				isSubmitting = true;
-				return async ({ update }) => {
+				return async ({ result, update }) => {
 					await update();
 					isSubmitting = false;
-					isPayModalOpen = false;
+					if (result.type === 'success') {
+						toast.success('Pembayaran cicilan berhasil dicatat.', 'Cicilan Berhasil');
+						isPayModalOpen = false;
+						paymentAmount = '';
+						paymentNotes = '';
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal memproses pembayaran cicilan.', 'Pembayaran Gagal');
+					}
 				};
 			}}
 			class="space-y-4"
@@ -353,9 +430,9 @@
 					id="pay-account"
 					name="accountId"
 					bind:value={paymentAccountId}
-					options={data.financialAccounts.map((acc) => ({
-						value: acc.id,
-						label: `${acc.name} (Saldo: Rp ${acc.balance.toLocaleString('id-ID')})`
+					options={data.financialAccounts.map((accountItem) => ({
+						value: accountItem.id,
+						label: `${accountItem.name} (Saldo: Rp ${accountItem.balance.toLocaleString('id-ID')})`
 					}))}
 				/>
 			</FormField>
@@ -387,6 +464,167 @@
 					/>
 				</div>
 			</FormField>
+		</form>
+	</ModalDialog>
+
+	<!-- Modal: Edit Debt -->
+	<ModalDialog
+		isOpen={isEditModalOpen}
+		title="Ubah Data Pinjaman / Utang"
+		onclose={() => (isEditModalOpen = false)}
+	>
+		{#snippet footer()}
+			<Button variant="ghost" onclick={() => (isEditModalOpen = false)}>Batal</Button>
+			<Button
+				type="submit"
+				form="edit-debt-form"
+				variant="primary"
+				disabled={isSubmitting || !!editCreditorError || !!editPrincipalError || !!editRemainingError}
+				isLoading={isSubmitting}
+				loadingText="Menyimpan..."
+			>
+				<Icon name="check" size={16} />
+				<span>Perbarui Pinjaman</span>
+			</Button>
+		{/snippet}
+
+		<form
+			id="edit-debt-form"
+			method="POST"
+			action="?/updateDebt"
+			use:enhance={() => {
+				isSubmitting = true;
+				return async ({ result, update }) => {
+					await update();
+					isSubmitting = false;
+					if (result.type === 'success') {
+						toast.success('Data pinjaman berhasil diperbarui.', 'Pembaruan Berhasil');
+						isEditModalOpen = false;
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal memperbarui catatan utang.', 'Pembaruan Gagal');
+					}
+				};
+			}}
+			class="space-y-4"
+		>
+			<input type="hidden" name="debtRecordId" value={editDebtId} />
+
+			<FormField label="Nama Kreditur / Lembaga" htmlFor="edit-debt-creditor" required={true}>
+				<Input
+					id="edit-debt-creditor"
+					name="creditorName"
+					type="text"
+					placeholder="mis. Cicilan Laptop BCA, Pinjaman Rekan"
+					bind:value={editCreditorName}
+					required={true}
+					errorMessage={editCreditorError}
+					oninput={validateEditCreditorRealtime}
+					onblur={validateEditCreditorRealtime}
+				/>
+			</FormField>
+
+			<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
+				<FormField label="Pokok Pinjaman" htmlFor="edit-debt-principal" required={true}>
+					<CurrencyInput
+						id="edit-debt-principal"
+						name="principalAmount"
+						placeholder="5.000.000"
+						bind:value={editPrincipalAmount}
+						required={true}
+						errorMessage={editPrincipalError}
+						oninput={validateEditPrincipalRealtime}
+						onblur={validateEditPrincipalRealtime}
+					/>
+				</FormField>
+
+				<FormField label="Sisa Utang Saat Ini" htmlFor="edit-debt-remaining" required={true}>
+					<CurrencyInput
+						id="edit-debt-remaining"
+						name="remainingAmount"
+						placeholder="0"
+						bind:value={editRemainingAmount}
+						required={true}
+						errorMessage={editRemainingError}
+						oninput={validateEditRemainingRealtime}
+						onblur={validateEditRemainingRealtime}
+					/>
+				</FormField>
+			</div>
+
+			<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
+				<FormField label="Tanggal Jatuh Tempo" htmlFor="edit-debt-due-date">
+					<Input id="edit-debt-due-date" name="dueDate" type="date" bind:value={editDueDate} />
+				</FormField>
+
+				<FormField label="Catatan Tambahan (Opsional)" htmlFor="edit-debt-notes">
+					<Input
+						id="edit-debt-notes"
+						name="notes"
+						type="text"
+						placeholder="mis. Cicilan 6 bulan"
+						bind:value={editDebtNotes}
+					/>
+				</FormField>
+			</div>
+		</form>
+	</ModalDialog>
+
+	<!-- Modal: Delete Debt Confirmation -->
+	<ModalDialog
+		isOpen={isDeleteModalOpen}
+		title="Hapus Catatan Utang?"
+		onclose={() => (isDeleteModalOpen = false)}
+	>
+		{#snippet footer()}
+			<Button variant="ghost" onclick={() => (isDeleteModalOpen = false)}>Batal</Button>
+			<Button
+				type="submit"
+				form="delete-debt-form"
+				variant="danger"
+				isLoading={isSubmitting}
+				loadingText="Menghapus..."
+			>
+				<Icon name="delete" size={16} />
+				<span>Ya, Hapus Utang</span>
+			</Button>
+		{/snippet}
+
+		<form
+			id="delete-debt-form"
+			method="POST"
+			action="?/deleteDebt"
+			use:enhance={() => {
+				isSubmitting = true;
+				return async ({ result, update }) => {
+					await update();
+					isSubmitting = false;
+					if (result.type === 'success') {
+						toast.success('Catatan utang berhasil dihapus.', 'Utang Dihapus');
+						isDeleteModalOpen = false;
+						targetDebtToDelete = null;
+					} else if (result.type === 'failure') {
+						const failureData = result.data as { errorMessage?: string } | undefined;
+						toast.error(failureData?.errorMessage || 'Gagal menghapus catatan utang.', 'Penghapusan Gagal');
+					}
+				};
+			}}
+			class="space-y-3"
+		>
+			<input type="hidden" name="debtId" value={targetDebtToDelete?.id || ''} />
+
+			<div class="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4">
+				<Icon name="warning" size={20} className="text-red-400 shrink-0 mt-0.5" />
+				<div class="text-xs text-[#EAE6DF] space-y-1">
+					<p class="font-medium text-red-200">
+						Anda akan menghapus pinjaman <strong class="text-white">{targetDebtToDelete?.creditorName}</strong>.
+					</p>
+					<p class="text-[#8E8B96]">
+						Sisa kewajiban: <strong class="text-red-300">{formatRupiah(targetDebtToDelete?.remainingAmount ?? 0)}</strong>.
+						Catatan pinjaman tidak dapat dihapus jika sudah ada riwayat transaksi pembayaran cicilan yang tercatat demi integritas saldo kas.
+					</p>
+				</div>
+			</div>
 		</form>
 	</ModalDialog>
 </div>

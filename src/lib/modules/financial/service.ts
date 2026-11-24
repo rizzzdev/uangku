@@ -11,10 +11,12 @@ import type {
 } from './types';
 import type {
 	CreateAccountDTO,
+	UpdateAccountDTO,
 	CreateBudgetAllocationDTO,
 	CreateBudgetCategoryDTO,
 	CreateBudgetPeriodDTO,
 	CreateDebtRecordDTO,
+	UpdateDebtRecordDTO,
 	CreateTransactionDTO,
 	PaginatedResult,
 	RecordDebtPaymentDTO,
@@ -23,10 +25,12 @@ import type {
 } from './dto';
 import {
 	createAccountSchema,
+	updateAccountSchema,
 	createBudgetAllocationSchema,
 	createBudgetCategorySchema,
 	createBudgetPeriodSchema,
 	createDebtRecordSchema,
+	updateDebtRecordSchema,
 	createTransactionSchema,
 	recordDebtPaymentSchema,
 	updateBudgetCategorySchema
@@ -51,6 +55,11 @@ export class FinancialService {
 	async createAccount(dto: CreateAccountDTO): Promise<AccountEntity> {
 		const validatedData = createAccountSchema.parse(dto);
 		return await this.financialPort.createAccount(validatedData);
+	}
+
+	async updateAccount(dto: UpdateAccountDTO): Promise<AccountEntity> {
+		const validatedData = updateAccountSchema.parse(dto);
+		return await this.financialPort.updateAccount(validatedData);
 	}
 
 	async deleteAccount(accountId: string): Promise<void> {
@@ -148,6 +157,11 @@ export class FinancialService {
 	async createDebtRecord(dto: CreateDebtRecordDTO): Promise<DebtRecordEntity> {
 		const validatedData = createDebtRecordSchema.parse(dto);
 		return await this.financialPort.createDebtRecord(validatedData);
+	}
+
+	async updateDebtRecord(dto: UpdateDebtRecordDTO): Promise<DebtRecordEntity> {
+		const validatedData = updateDebtRecordSchema.parse(dto);
+		return await this.financialPort.updateDebtRecord(validatedData);
 	}
 
 	async recordDebtPayment(

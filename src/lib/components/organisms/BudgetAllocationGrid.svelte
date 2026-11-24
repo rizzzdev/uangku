@@ -5,10 +5,16 @@
 	interface BudgetAllocationGridProperties {
 		allocations: BudgetAllocationCardItem[];
 		autoSweepTargetAccountName?: string | null;
+		oneditallocation?: (allocationItem: BudgetAllocationCardItem) => void;
+		ondeleteallocation?: (allocationItem: BudgetAllocationCardItem) => void;
 	}
 
-	const { allocations, autoSweepTargetAccountName = null }: BudgetAllocationGridProperties =
-		$props();
+	const {
+		allocations,
+		autoSweepTargetAccountName = null,
+		oneditallocation,
+		ondeleteallocation
+	}: BudgetAllocationGridProperties = $props();
 
 	function formatRupiah(numericAmount: number): string {
 		return new Intl.NumberFormat('id-ID', {
@@ -106,27 +112,51 @@
 						</div>
 					</div>
 
-					<!-- Status Badge -->
-					{#if percentageUsed >= 100}
-						<span
-							class="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-400"
-						>
-							<Icon name="warning" size={12} />
-							<span>Overbudget</span>
-						</span>
-					{:else if percentageUsed >= 85}
-						<span
-							class="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-400"
-						>
-							<span>Mendekati Limit</span>
-						</span>
-					{:else}
-						<span
-							class="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400"
-						>
-							<span>Aman</span>
-						</span>
-					{/if}
+					<!-- Status Badge & Action Controls -->
+					<div class="flex items-center gap-1.5 shrink-0">
+						{#if percentageUsed >= 100}
+							<span
+								class="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-400"
+							>
+								<Icon name="warning" size={12} />
+								<span>Overbudget</span>
+							</span>
+						{:else if percentageUsed >= 85}
+							<span
+								class="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-400"
+							>
+								<span>Mendekati Limit</span>
+							</span>
+						{:else}
+							<span
+								class="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400"
+							>
+								<span>Aman</span>
+							</span>
+						{/if}
+
+						{#if oneditallocation}
+							<button
+								type="button"
+								onclick={() => oneditallocation(allocationItem)}
+								class="rounded-lg p-1 text-[#8E8B96] transition-colors hover:bg-white/10 hover:text-[#DFC18A]"
+								title="Edit Kuota Pos"
+							>
+								<Icon name="edit" size={15} />
+							</button>
+						{/if}
+
+						{#if ondeleteallocation}
+							<button
+								type="button"
+								onclick={() => ondeleteallocation(allocationItem)}
+								class="rounded-lg p-1 text-[#5E5B66] transition-colors hover:bg-rose-500/10 hover:text-rose-400"
+								title="Hapus Pos Anggaran"
+							>
+								<Icon name="delete_outline" size={16} />
+							</button>
+						{/if}
+					</div>
 				</div>
 
 				<!-- Row 2: Progress Bar -->

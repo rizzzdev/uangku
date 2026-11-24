@@ -1,9 +1,22 @@
 <script lang="ts">
-	import { MetricCard, Card, Button, Icon, Badge } from '#lib/components/atoms';
+	import { goto } from '$app/navigation';
+	import { MetricCard, Card, Button, Icon, Badge, Input } from '#lib/components/atoms';
 	import { BudgetAllocationGrid, TransactionTable } from '#lib/components/organisms';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	let selectedPeriodKey = $state('');
+
+	$effect(() => {
+		selectedPeriodKey = data.currentPeriodKey;
+	});
+
+	function handlePeriodChange(): void {
+		if (selectedPeriodKey) {
+			goto(`/dashboard?period=${selectedPeriodKey}`);
+		}
+	}
 
 	function formatRupiah(numericAmount: number): string {
 		return new Intl.NumberFormat('id-ID', {
@@ -16,27 +29,28 @@
 
 	const metrics = $derived(data.dashboardMetrics);
 	const formattedTransactions = $derived(
-		metrics.recentTransactions.map((tx) => ({
-			id: tx.id,
-			type: tx.type,
-			amount: tx.amount,
-			transactionDate: tx.transactionDate.toISOString(),
-			description: tx.description,
-			accountName: tx.account?.name || 'Rekening',
-			categoryName: tx.category?.name,
-			receiptPath: tx.receiptPath
+		metrics.recentTransactions.map((transactionItem) => ({
+			id: transactionItem.id,
+			type: transactionItem.type,
+			amount: transactionItem.amount,
+			transactionDate: transactionItem.transactionDate.toISOString(),
+			description: transactionItem.description,
+			accountName: transactionItem.account?.name || 'Rekening',
+			categoryName: transactionItem.category?.name,
+			receiptPath: transactionItem.receiptPath
 		}))
 	);
 
 	const formattedAllocations = $derived(
-		metrics.budgetAllocations.map((alloc) => ({
-			id: alloc.id,
-			categoryName: alloc.category?.name || 'Kategori',
-			categoryType: alloc.category?.categoryType || 'MANDATORY',
-			iconName: alloc.category?.iconName || 'category',
-			colorHex: alloc.category?.colorHex || '#C9A96A',
-			allocatedAmount: alloc.allocatedAmount,
-			spentAmount: alloc.spentAmount || 0
+		metrics.budgetAllocations.map((allocationItem) => ({
+			id: allocationItem.id,
+			categoryId: allocationItem.categoryId,
+			categoryName: allocationItem.category?.name || 'Kategori',
+			categoryType: allocationItem.category?.categoryType || 'MANDATORY',
+			iconName: allocationItem.category?.iconName || 'category',
+			colorHex: allocationItem.category?.colorHex || '#C9A96A',
+			allocatedAmount: allocationItem.allocatedAmount,
+			spentAmount: allocationItem.spentAmount || 0
 		}))
 	);
 </script>
@@ -55,19 +69,14 @@
 				kas dan alokasi anggaran Anda secara real-time.
 			</p>
 		</div>
-		<div class="flex items-center gap-2">
-			<a href="/transactions">
-				<Button variant="secondary" className="text-xs py-2">
-					<Icon name="history" size={16} />
-					<span>Riwayat Transaksi</span>
-				</Button>
-			</a>
-			<a href="/budgets">
-				<Button variant="primary" className="text-xs py-2">
-					<Icon name="pie_chart" size={16} />
-					<span>Atur Anggaran</span>
-				</Button>
-			</a>
+		<div class="flex flex-wrap items-center gap-2.5">
+			<Input
+				id="dashboard-period"
+				type="month"
+				bind:value={selectedPeriodKey}
+				oninput={handlePeriodChange}
+				className="w-36 py-2 text-xs"
+			/>
 		</div>
 	</div>
 

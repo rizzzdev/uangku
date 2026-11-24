@@ -1,7 +1,18 @@
 import type { AuthPort } from './port';
 import type { AuthenticatedUser, UserSession } from './types';
-import type { LoginCredentialDTO, LoginResultDTO, RegisterUserDTO } from './dto';
-import { loginCredentialSchema, registerUserSchema } from './validator';
+import type {
+	ChangePasswordDTO,
+	LoginCredentialDTO,
+	LoginResultDTO,
+	RegisterUserDTO,
+	UpdateProfileDTO
+} from './dto';
+import {
+	changePasswordSchema,
+	loginCredentialSchema,
+	registerUserSchema,
+	updateProfileSchema
+} from './validator';
 
 export class AuthService {
 	private readonly authenticationPort: AuthPort;
@@ -53,5 +64,22 @@ export class AuthService {
 
 	async getDefaultSeedUser(): Promise<AuthenticatedUser> {
 		return await this.authenticationPort.getDefaultSeedUser();
+	}
+
+	async getUserProfile(userId: string): Promise<AuthenticatedUser | null> {
+		if (!userId) {
+			return null;
+		}
+		return await this.authenticationPort.getUserById(userId);
+	}
+
+	async updateProfile(userId: string, profileData: UpdateProfileDTO): Promise<AuthenticatedUser> {
+		const validatedData = updateProfileSchema.parse(profileData);
+		return await this.authenticationPort.updateUserProfile(userId, validatedData);
+	}
+
+	async changePassword(userId: string, passwordData: ChangePasswordDTO): Promise<void> {
+		const validatedData = changePasswordSchema.parse(passwordData);
+		await this.authenticationPort.changeUserPassword(userId, validatedData);
 	}
 }

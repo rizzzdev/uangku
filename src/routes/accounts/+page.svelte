@@ -20,6 +20,7 @@
 	let initialBalance = $state('');
 	let accountNumber = $state('');
 	let interestRatePa = $state('2.5');
+	let interestCategoryId = $state('');
 
 	// Edit Form State
 	let editingAccountId = $state('');
@@ -28,6 +29,7 @@
 	let editBalance = $state('');
 	let editAccountNumber = $state('');
 	let editInterestRatePa = $state('');
+	let editInterestCategoryId = $state('');
 
 	// Delete Target State
 	let targetAccountToDelete = $state<(typeof data.financialAccounts)[number] | null>(null);
@@ -64,10 +66,19 @@
 			accountItem.interestRatePa !== null && accountItem.interestRatePa !== undefined
 				? String(accountItem.interestRatePa)
 				: '';
+		editInterestCategoryId = accountItem.interestCategoryId ?? '';
 		editNameError = '';
 		editBalanceError = '';
 		isEditModalOpen = true;
 	}
+
+	const incomeCategorySelectOptions = $derived([
+		{ value: '', label: 'Otomatis: Bunga Tabungan' },
+		...(data.incomeCategories || []).map((categoryItem) => ({
+			value: categoryItem.id,
+			label: categoryItem.name
+		}))
+	]);
 
 	function openDeleteModal(accountItem: (typeof data.financialAccounts)[number]): void {
 		targetAccountToDelete = accountItem;
@@ -330,6 +341,17 @@
 							bind:value={interestRatePa}
 						/>
 					</FormField>
+
+					<div class="sm:col-span-2">
+						<FormField label="Pos Kategori Bunga (Opsional)" htmlFor="new-account-interest-cat">
+							<Select
+								id="new-account-interest-cat"
+								name="interestCategoryId"
+								bind:value={interestCategoryId}
+								options={incomeCategorySelectOptions}
+							/>
+						</FormField>
+					</div>
 				{/if}
 			</div>
 		</form>
@@ -442,6 +464,17 @@
 							bind:value={editInterestRatePa}
 						/>
 					</FormField>
+
+					<div class="sm:col-span-2">
+						<FormField label="Pos Kategori Bunga (Opsional)" htmlFor="edit-account-interest-cat">
+							<Select
+								id="edit-account-interest-cat"
+								name="interestCategoryId"
+								bind:value={editInterestCategoryId}
+								options={incomeCategorySelectOptions}
+							/>
+						</FormField>
+					</div>
 				{/if}
 			</div>
 		</form>

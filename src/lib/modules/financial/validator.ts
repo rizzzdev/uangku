@@ -23,6 +23,10 @@ export const createAccountSchema = z.object({
 	interestRatePa: z.preprocess(
 		(val) => (val === '' || val === null || val === undefined ? null : val),
 		z.coerce.number().min(0).max(100).optional().nullable()
+	),
+	interestCategoryId: z.preprocess(
+		(val) => (val === '' ? null : val),
+		z.string().optional().nullable()
 	)
 });
 
@@ -46,6 +50,10 @@ export const updateAccountSchema = z.object({
 	interestRatePa: z.preprocess(
 		(val) => (val === '' || val === null || val === undefined ? null : val),
 		z.coerce.number().min(0).max(100).optional().nullable()
+	),
+	interestCategoryId: z.preprocess(
+		(val) => (val === '' ? null : val),
+		z.string().optional().nullable()
 	)
 });
 

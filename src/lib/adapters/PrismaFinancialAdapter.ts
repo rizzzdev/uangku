@@ -1,5 +1,6 @@
 import { prisma } from '#lib/db';
 import { getCurrentUserId } from '#lib/server/context';
+import { CacheManager } from '#lib/server/cache';
 import type {
 	FinancialDataPort,
 	AccountEntity,
@@ -58,6 +59,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				deletedAt: null,
 				createdBy: currentUserId
 			},
+			include: {
+				interestCategory: true
+			},
 			orderBy: { createdAt: 'asc' }
 		});
 
@@ -67,7 +71,21 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			type: accountRecord.type,
 			balance: Number(accountRecord.balance),
 			accountNumber: accountRecord.accountNumber,
-			interestRatePa: null,
+			interestRatePa: accountRecord.interestRatePa ? Number(accountRecord.interestRatePa) : null,
+			interestCategoryId: accountRecord.interestCategoryId,
+			interestCategory: accountRecord.interestCategory
+				? {
+						id: accountRecord.interestCategory.id,
+						name: accountRecord.interestCategory.name,
+						flowType: accountRecord.interestCategory.flowType,
+						categoryType: accountRecord.interestCategory.categoryType,
+						incomeType: accountRecord.interestCategory.incomeType,
+						iconName: accountRecord.interestCategory.iconName,
+						colorHex: accountRecord.interestCategory.colorHex,
+						createdAt: accountRecord.interestCategory.createdAt,
+						updatedAt: accountRecord.interestCategory.updatedAt
+					}
+				: null,
 			createdAt: accountRecord.createdAt,
 			updatedAt: accountRecord.updatedAt
 		}));
@@ -81,6 +99,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				id: accountId,
 				deletedAt: null,
 				createdBy: currentUserId
+			},
+			include: {
+				interestCategory: true
 			}
 		});
 
@@ -94,7 +115,21 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			type: foundAccount.type,
 			balance: Number(foundAccount.balance),
 			accountNumber: foundAccount.accountNumber,
-			interestRatePa: null,
+			interestRatePa: foundAccount.interestRatePa ? Number(foundAccount.interestRatePa) : null,
+			interestCategoryId: foundAccount.interestCategoryId,
+			interestCategory: foundAccount.interestCategory
+				? {
+						id: foundAccount.interestCategory.id,
+						name: foundAccount.interestCategory.name,
+						flowType: foundAccount.interestCategory.flowType,
+						categoryType: foundAccount.interestCategory.categoryType,
+						incomeType: foundAccount.interestCategory.incomeType,
+						iconName: foundAccount.interestCategory.iconName,
+						colorHex: foundAccount.interestCategory.colorHex,
+						createdAt: foundAccount.interestCategory.createdAt,
+						updatedAt: foundAccount.interestCategory.updatedAt
+					}
+				: null,
 			createdAt: foundAccount.createdAt,
 			updatedAt: foundAccount.updatedAt
 		};
@@ -109,9 +144,16 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				type: accountCreationData.type,
 				balance: accountCreationData.balance,
 				accountNumber: accountCreationData.accountNumber || null,
+				interestRatePa: accountCreationData.interestRatePa ?? null,
+				interestCategoryId: accountCreationData.interestCategoryId || null,
 				createdBy: currentUserId
+			},
+			include: {
+				interestCategory: true
 			}
 		});
+
+		await CacheManager.invalidateUserDashboardCache(currentUserId);
 
 		return {
 			id: createdAccountRecord.id,
@@ -119,7 +161,23 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			type: createdAccountRecord.type,
 			balance: Number(createdAccountRecord.balance),
 			accountNumber: createdAccountRecord.accountNumber,
-			interestRatePa: null,
+			interestRatePa: createdAccountRecord.interestRatePa
+				? Number(createdAccountRecord.interestRatePa)
+				: null,
+			interestCategoryId: createdAccountRecord.interestCategoryId,
+			interestCategory: createdAccountRecord.interestCategory
+				? {
+						id: createdAccountRecord.interestCategory.id,
+						name: createdAccountRecord.interestCategory.name,
+						flowType: createdAccountRecord.interestCategory.flowType,
+						categoryType: createdAccountRecord.interestCategory.categoryType,
+						incomeType: createdAccountRecord.interestCategory.incomeType,
+						iconName: createdAccountRecord.interestCategory.iconName,
+						colorHex: createdAccountRecord.interestCategory.colorHex,
+						createdAt: createdAccountRecord.interestCategory.createdAt,
+						updatedAt: createdAccountRecord.interestCategory.updatedAt
+					}
+				: null,
 			createdAt: createdAccountRecord.createdAt,
 			updatedAt: createdAccountRecord.updatedAt
 		};
@@ -146,9 +204,22 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				name: accountUpdateData.name,
 				type: accountUpdateData.type,
 				accountNumber: accountUpdateData.accountNumber || null,
+				interestRatePa:
+					accountUpdateData.interestRatePa !== undefined
+						? accountUpdateData.interestRatePa
+						: undefined,
+				interestCategoryId:
+					accountUpdateData.interestCategoryId !== undefined
+						? accountUpdateData.interestCategoryId
+						: undefined,
 				...(accountUpdateData.balance !== undefined ? { balance: accountUpdateData.balance } : {})
+			},
+			include: {
+				interestCategory: true
 			}
 		});
+
+		await CacheManager.invalidateUserDashboardCache(currentUserId);
 
 		return {
 			id: updatedAccountRecord.id,
@@ -156,7 +227,23 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			type: updatedAccountRecord.type,
 			balance: Number(updatedAccountRecord.balance),
 			accountNumber: updatedAccountRecord.accountNumber,
-			interestRatePa: accountUpdateData.interestRatePa || null,
+			interestRatePa: updatedAccountRecord.interestRatePa
+				? Number(updatedAccountRecord.interestRatePa)
+				: null,
+			interestCategoryId: updatedAccountRecord.interestCategoryId,
+			interestCategory: updatedAccountRecord.interestCategory
+				? {
+						id: updatedAccountRecord.interestCategory.id,
+						name: updatedAccountRecord.interestCategory.name,
+						flowType: updatedAccountRecord.interestCategory.flowType,
+						categoryType: updatedAccountRecord.interestCategory.categoryType,
+						incomeType: updatedAccountRecord.interestCategory.incomeType,
+						iconName: updatedAccountRecord.interestCategory.iconName,
+						colorHex: updatedAccountRecord.interestCategory.colorHex,
+						createdAt: updatedAccountRecord.interestCategory.createdAt,
+						updatedAt: updatedAccountRecord.interestCategory.updatedAt
+					}
+				: null,
 			createdAt: updatedAccountRecord.createdAt,
 			updatedAt: updatedAccountRecord.updatedAt
 		};
@@ -183,6 +270,8 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			where: { id: accountId },
 			data: { deletedAt: new Date() }
 		});
+
+		await CacheManager.invalidateUserDashboardCache(currentUserId);
 	}
 
 	// Budget Categories
@@ -1458,6 +1547,16 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 	// Dashboard Aggregation
 	async getDashboardMetrics(periodKey: string): Promise<DashboardMetricsSummary> {
 		const currentUserId = await this.getResolvedUserId();
+
+		// 1. Fast-path: Coba baca dari Redis Cache
+		const cachedMetrics = await CacheManager.getCachedDashboardMetrics<DashboardMetricsSummary>(
+			currentUserId,
+			periodKey
+		);
+		if (cachedMetrics) {
+			return cachedMetrics;
+		}
+
 		const accountEntities = await this.listAccounts();
 
 		const netWorth = accountEntities.reduce(
@@ -1469,9 +1568,38 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			accountEntities.find((accountEntity) => accountEntity.type === 'REGULAR') ||
 			accountEntities[0];
 
-		const totalSavings = accountEntities
-			.filter((accountEntity) => accountEntity.type === 'SAVINGS')
-			.reduce((runningTotal, accountEntity) => runningTotal + accountEntity.balance, 0);
+		// Komputasi Opsi A: Suku Bunga Rata-Rata Tertimbang (Weighted Average Interest Rate)
+		const savingsAccounts = accountEntities.filter(
+			(accountEntity) => accountEntity.type === 'SAVINGS'
+		);
+		const totalSavings = savingsAccounts.reduce(
+			(runningTotal, accountEntity) => runningTotal + accountEntity.balance,
+			0
+		);
+
+		const interestBearingSavings = savingsAccounts.filter(
+			(accountEntity) =>
+				accountEntity.interestRatePa !== null &&
+				accountEntity.interestRatePa !== undefined &&
+				accountEntity.interestRatePa > 0
+		);
+
+		let savingsWeightedInterestRate = 0;
+		if (interestBearingSavings.length > 0) {
+			const interestBearingTotal = interestBearingSavings.reduce(
+				(runningTotal, accountEntity) => runningTotal + accountEntity.balance,
+				0
+			);
+			const weightedSavingsProduct = interestBearingSavings.reduce(
+				(runningTotal, accountEntity) =>
+					runningTotal + accountEntity.balance * (accountEntity.interestRatePa || 0),
+				0
+			);
+			savingsWeightedInterestRate =
+				interestBearingTotal > 0 ? weightedSavingsProduct / interestBearingTotal : 0;
+		}
+
+		const savingsAccountsCount = interestBearingSavings.length;
 
 		const { startDateTime, endDateTime } = parsePeriodDateRange(periodKey);
 
@@ -1549,7 +1677,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 					type: transactionRecord.account.type,
 					balance: Number(transactionRecord.account.balance),
 					accountNumber: transactionRecord.account.accountNumber,
-					interestRatePa: null,
+					interestRatePa: transactionRecord.account.interestRatePa
+						? Number(transactionRecord.account.interestRatePa)
+						: null,
 					createdAt: transactionRecord.account.createdAt,
 					updatedAt: transactionRecord.account.updatedAt
 				},
@@ -1573,18 +1703,29 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 
 		const budgetAllocations = await this.listBudgetAllocations(periodKey);
 
-		return {
+		const compiledDashboardSummary: DashboardMetricsSummary = {
 			netWorth,
 			monthlyIncome,
 			monthlyExpense,
 			monthlySurplus: monthlyIncome - monthlyExpense,
 			mainAccountBalance: mainAccount ? mainAccount.balance : 0,
 			totalSavings,
+			savingsWeightedInterestRate,
+			savingsAccountsCount,
 			activeDebtsCount: activeDebtRecords.length,
 			totalRemainingDebt,
 			autoSweepTargetAccountName: null,
 			recentTransactions,
 			budgetAllocations
 		};
+
+		// 2. Simpan ke Redis Cache (TTL 5 Menit)
+		await CacheManager.setCachedDashboardMetrics(
+			currentUserId,
+			periodKey,
+			compiledDashboardSummary
+		);
+
+		return compiledDashboardSummary;
 	}
 }

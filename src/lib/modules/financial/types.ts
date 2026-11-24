@@ -12,6 +12,8 @@ export interface AccountEntity {
 	balance: number;
 	accountNumber?: string | null;
 	interestRatePa?: number | null;
+	interestCategoryId?: string | null;
+	interestCategory?: BudgetCategoryEntity | null;
 	createdAt: Date;
 	updatedAt: Date;
 }
@@ -87,6 +89,8 @@ export interface DashboardMetricsSummary {
 	monthlySurplus: number;
 	mainAccountBalance: number;
 	totalSavings: number;
+	savingsWeightedInterestRate: number;
+	savingsAccountsCount: number;
 	activeDebtsCount: number;
 	totalRemainingDebt: number;
 	autoSweepTargetAccountName?: string | null;

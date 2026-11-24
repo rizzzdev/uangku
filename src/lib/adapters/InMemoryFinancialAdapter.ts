@@ -1044,6 +1044,8 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			monthlySurplus: monthlyIncome - monthlyExpense,
 			mainAccountBalance: mainAccount ? mainAccount.balance : 0,
 			totalSavings,
+			savingsWeightedInterestRate: 2.5,
+			savingsAccountsCount: 1,
 			activeDebtsCount: activeDebts.length,
 			totalRemainingDebt,
 			autoSweepTargetAccountName,

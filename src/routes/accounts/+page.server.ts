@@ -10,6 +10,7 @@ import {
 
 export const load: PageServerLoad = async () => {
 	const financialAccounts = await container.financialService.getAccounts();
+	const incomeCategories = await container.financialService.getBudgetCategories('INCOME');
 	const totalBalance = financialAccounts.reduce(
 		(runningSum, currentAccount) => runningSum + currentAccount.balance,
 		0
@@ -17,6 +18,7 @@ export const load: PageServerLoad = async () => {
 
 	return {
 		financialAccounts,
+		incomeCategories,
 		totalBalance
 	};
 };
@@ -61,7 +63,8 @@ export const actions: Actions = {
 				type: validationResult.data.type,
 				balance: validationResult.data.balance,
 				accountNumber: validationResult.data.accountNumber ?? null,
-				interestRatePa: validationResult.data.interestRatePa ?? null
+				interestRatePa: validationResult.data.interestRatePa ?? null,
+				interestCategoryId: validationResult.data.interestCategoryId ?? null
 			});
 			return { success: true };
 		} catch (caughtError) {

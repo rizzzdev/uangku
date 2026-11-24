@@ -1,6 +1,10 @@
 import type { Handle } from '@sveltejs/kit/hooks';
 import { container } from '#lib/container';
 import { userContextStorage } from '#lib/server/context';
+import { bootstrapBackgroundWorkers } from '#lib/server/queue';
+
+// Inisialisasi background workers BullMQ
+bootstrapBackgroundWorkers();
 
 // Auto-Purge Sliding Window In-Memory Rate Limiter (Zero Memory Leak)
 interface RateLimitBucket {

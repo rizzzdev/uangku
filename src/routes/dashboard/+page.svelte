@@ -28,6 +28,20 @@
 	}
 
 	const metrics = $derived(data.dashboardMetrics);
+
+	const savingsDeltaText = $derived.by(() => {
+		if (metrics.savingsAccountsCount === 0 || metrics.totalSavings <= 0) {
+			return 'Belum Ada Tabungan';
+		}
+		if (metrics.savingsWeightedInterestRate <= 0) {
+			return `${metrics.savingsAccountsCount} Tabungan (0% p.a.)`;
+		}
+		if (metrics.savingsAccountsCount === 1) {
+			return `Bunga ${metrics.savingsWeightedInterestRate.toFixed(1)}% p.a.`;
+		}
+		return `Bunga rata-rata ~${metrics.savingsWeightedInterestRate.toFixed(1)}% p.a.`;
+	});
+
 	const formattedTransactions = $derived(
 		metrics.recentTransactions.map((transactionItem) => ({
 			id: transactionItem.id,
@@ -104,8 +118,8 @@
 			title="Total Tabungan & Darurat"
 			amount={formatRupiah(metrics.totalSavings)}
 			icon="savings"
-			deltaText="Bunga 2.5% p.a."
-			deltaType="positive"
+			deltaText={savingsDeltaText}
+			deltaType={metrics.totalSavings > 0 ? 'positive' : 'neutral'}
 			iconColorStyle="green"
 		/>
 

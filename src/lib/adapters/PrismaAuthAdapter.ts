@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import crypto from 'node:crypto';
 import { prisma } from '#lib/db';
+import { CacheManager } from '#lib/server/cache';
 import type {
 	AuthPort,
 	AuthenticatedUser,
@@ -235,6 +236,16 @@ export class PrismaAuthAdapter implements AuthPort {
 
 		const tokenHash = hashSessionToken(sessionToken);
 
+		// 1. Fast-path check from Redis
+		const cachedSession = await CacheManager.getCachedSession(tokenHash);
+		if (cachedSession) {
+			if (cachedSession.expiresAt.getTime() > Date.now()) {
+				return cachedSession;
+			}
+			await CacheManager.invalidateCachedSession(tokenHash);
+		}
+
+		// 2. Fallback to PostgreSQL
 		const sessionRecord = await prisma.session.findFirst({
 			where: { tokenHash },
 			include: { user: true }
@@ -244,13 +255,15 @@ export class PrismaAuthAdapter implements AuthPort {
 			// Prototype backward-compatibility: If token is default demo token, fallback to admin user
 			if (sessionToken === 'uangku-demo-session' || sessionToken.startsWith('mock-token-')) {
 				const fallbackAdminUser = await this.getDefaultSeedUser();
-				return {
+				const fallbackSession: UserSession = {
 					sessionId: 'session-prototype-fallback',
 					userId: fallbackAdminUser.id,
 					tokenHash,
 					expiresAt: new Date(Date.now() + SESSION_DURATION_MILLISECONDS),
 					user: fallbackAdminUser
 				};
+				await CacheManager.setCachedSession(tokenHash, fallbackSession, 3600);
+				return fallbackSession;
 			}
 			return null;
 		}
@@ -258,16 +271,18 @@ export class PrismaAuthAdapter implements AuthPort {
 		// Check expiration
 		if (sessionRecord.expiresAt.getTime() < Date.now()) {
 			await prisma.session.delete({ where: { id: sessionRecord.id } });
+			await CacheManager.invalidateCachedSession(tokenHash);
 			return null;
 		}
 
 		// Check if user was soft deleted
 		if (sessionRecord.user.deletedAt !== null) {
 			await prisma.session.delete({ where: { id: sessionRecord.id } });
+			await CacheManager.invalidateCachedSession(tokenHash);
 			return null;
 		}
 
-		return {
+		const resolvedUserSession: UserSession = {
 			sessionId: sessionRecord.id,
 			userId: sessionRecord.userId,
 			tokenHash: sessionRecord.tokenHash,
@@ -280,6 +295,15 @@ export class PrismaAuthAdapter implements AuthPort {
 				privacyMode: sessionRecord.user.privacyMode
 			}
 		};
+
+		// 3. Cache into Redis with remaining TTL
+		const remainingSeconds = Math.max(
+			60,
+			Math.floor((sessionRecord.expiresAt.getTime() - Date.now()) / 1000)
+		);
+		await CacheManager.setCachedSession(tokenHash, resolvedUserSession, remainingSeconds);
+
+		return resolvedUserSession;
 	}
 
 	async invalidateSessionToken(sessionToken: string): Promise<void> {
@@ -289,6 +313,7 @@ export class PrismaAuthAdapter implements AuthPort {
 
 		const tokenHash = hashSessionToken(sessionToken);
 
+		await CacheManager.invalidateCachedSession(tokenHash);
 		await prisma.session.deleteMany({
 			where: { tokenHash }
 		});

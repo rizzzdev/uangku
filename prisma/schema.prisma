@@ -107,6 +107,8 @@ model Account {
   type             AccountType   @default(REGULAR)
   balance          Decimal       @default(0.00) @db.Decimal(14, 2)
   accountNumber    String?       @map("account_number")
+  interestRatePa   Decimal?      @map("interest_rate_pa") @db.Decimal(5, 2)
+  interestCategoryId String?     @map("interest_category_id")
 
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -115,9 +117,11 @@ model Account {
   updatedBy        String?       @map("updated_by")
   deletedBy        String?       @map("deleted_by")
 
+  interestCategory BudgetCategory? @relation("AccountInterestCategory", fields: [interestCategoryId], references: [id], onDelete: SetNull)
   transactions     Transaction[] @relation("AccountTransactions")
   transfersTo      Transaction[] @relation("TransferToAccount")
   budgetPeriodsAutoSweep BudgetPeriod[] @relation("BudgetPeriodAutoSweepAccount")
+  interestAccruals SavingsInterestAccrual[]
 
   @@index([deletedAt])
   @@map("accounts")
@@ -165,6 +169,7 @@ model BudgetCategory {
 
   allocations      BudgetAllocation[]
   transactions     Transaction[]
+  accountsWithInterest Account[] @relation("AccountInterestCategory")
 
   @@index([deletedAt])
   @@map("budget_categories")
@@ -217,6 +222,7 @@ model Transaction {
   toAccount        Account?        @relation("TransferToAccount", fields: [toAccountId], references: [id])
   category         BudgetCategory? @relation(fields: [categoryId], references: [id])
   debtRecord       DebtRecord?     @relation(fields: [debtRecordId], references: [id])
+  interestAccruals SavingsInterestAccrual[]
 
   @@index([transactionDate])
   @@index([accountId])
@@ -267,4 +273,24 @@ model AsyncTaskJob {
   @@index([status])
   @@index([deletedAt])
   @@map("async_task_jobs")
+}
+
+model SavingsInterestAccrual {
+  id               String       @id @default(uuid())
+  accountId        String       @map("account_id")
+  accrualDate      DateTime     @map("accrual_date") @db.Date
+  closingBalance   Decimal      @map("closing_balance") @db.Decimal(14, 2)
+  interestRatePa   Decimal      @map("interest_rate_pa") @db.Decimal(5, 2)
+  accruedGross     Decimal      @map("accrued_gross") @db.Decimal(14, 4)
+  posted           Boolean      @default(false)
+  postedAt         DateTime?    @map("posted_at") @db.Timestamptz(3)
+  transactionId    String?      @map("transaction_id")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  account          Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  transaction      Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@unique([accountId, accrualDate])
+  @@index([posted])
+  @@map("savings_interest_accruals")
 }

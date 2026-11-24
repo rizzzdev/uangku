@@ -20,6 +20,7 @@ function getDatabaseUrl(): string {
 export default defineConfig({
 	schema: 'prisma/schema.prisma',
 	datasource: {
-		url: getDatabaseUrl()
+		url: getDatabaseUrl(),
+		...(process.env.SHADOW_DATABASE_URL ? { shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL } : {})
 	}
 });

@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { container } from '#lib/container';
+import { getCurrentPeriodKey } from '#lib/utils/date';
 import { validateFormData } from '#lib/utils/validation';
 import {
 	createBudgetPeriodSchema,
@@ -10,10 +11,7 @@ import {
 
 export const load: PageServerLoad = async ({ url }) => {
 	const allPeriods = await container.financialService.getBudgetPeriods();
-	const currentDate = new Date();
-	const defaultPeriodKey =
-		allPeriods[0]?.periodKey ||
-		`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`;
+	const defaultPeriodKey = getCurrentPeriodKey();
 	const selectedPeriodKey = url.searchParams.get('period') || defaultPeriodKey;
 	const currentPeriod = await container.financialService.getBudgetPeriodByKey(selectedPeriodKey);
 
@@ -108,9 +106,7 @@ export const actions: Actions = {
 			return { success: true };
 		} catch (caughtError) {
 			const displayMessage =
-				caughtError instanceof Error
-					? caughtError.message
-					: 'Gagal menetapkan alokasi anggaran.';
+				caughtError instanceof Error ? caughtError.message : 'Gagal menetapkan alokasi anggaran.';
 			return fail(400, { errorMessage: displayMessage });
 		}
 	},
@@ -131,9 +127,7 @@ export const actions: Actions = {
 			return { success: true };
 		} catch (caughtError) {
 			const displayMessage =
-				caughtError instanceof Error
-					? caughtError.message
-					: 'Gagal menghapus alokasi anggaran.';
+				caughtError instanceof Error ? caughtError.message : 'Gagal menghapus alokasi anggaran.';
 			return fail(400, { errorMessage: displayMessage });
 		}
 	},

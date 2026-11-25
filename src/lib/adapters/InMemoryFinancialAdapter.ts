@@ -1,3 +1,4 @@
+import { getCurrentPeriodKey } from '#lib/utils/date';
 import type {
 	FinancialDataPort,
 	AccountEntity,
@@ -683,8 +684,28 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 	}
 
 	async upsertBudgetAllocation(dto: CreateBudgetAllocationDTO): Promise<BudgetAllocationEntity> {
+		let period = this.budgetPeriods.find(
+			(p) => p.id === dto.periodId || p.periodKey === dto.periodId
+		);
+		if (!period) {
+			const periodKey = /^\d{4}-\d{2}$/.test(dto.periodId) ? dto.periodId : getCurrentPeriodKey();
+			period = {
+				id: `period-${periodKey}`,
+				periodKey,
+				targetIncomeFix: 0,
+				targetIncomePot: 0,
+				autoSweepAccountId: null,
+				notes: null,
+				createdAt: new Date(),
+				updatedAt: new Date()
+			};
+			this.budgetPeriods.push(period);
+		}
+
+		const targetPeriodId = period.id;
+
 		const existingIndex = this.budgetAllocations.findIndex(
-			(a) => a.periodId === dto.periodId && a.categoryId === dto.categoryId
+			(a) => a.periodId === targetPeriodId && a.categoryId === dto.categoryId
 		);
 
 		if (existingIndex >= 0) {
@@ -695,7 +716,7 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 
 		const newAllocation: BudgetAllocationEntity = {
 			id: `alloc-${Date.now()}`,
-			periodId: dto.periodId,
+			periodId: targetPeriodId,
 			categoryId: dto.categoryId,
 			allocatedAmount: dto.allocatedAmount,
 			createdAt: new Date(),

@@ -1,5 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { container } from '#lib/container';
+import { getCurrentPeriodKey } from '#lib/utils/date';
 
 /**
  * Dedicated Dashboard Aggregation Endpoint (Anti N+1 Architecture)
@@ -7,7 +8,7 @@ import { container } from '#lib/container';
  * saldo akun, transaksi mutasi terbaru, dan alokasi pos anggaran dalam 1 query batch terpadu.
  */
 export const GET: RequestHandler = async ({ url }) => {
-	const periodKey = url.searchParams.get('period') || '2026-11';
+	const periodKey = url.searchParams.get('period') || getCurrentPeriodKey();
 
 	try {
 		const dashboardMetrics = await container.financialService.getDashboardMetrics(periodKey);

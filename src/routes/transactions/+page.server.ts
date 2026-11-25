@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { container } from '#lib/container';
+import { getCurrentPeriodKey } from '#lib/utils/date';
 import { validateFormData } from '#lib/utils/validation';
 import {
 	createTransactionSchema,
@@ -9,7 +10,7 @@ import {
 } from '#lib/modules/financial/validator';
 
 export const load: PageServerLoad = async ({ url }) => {
-	const periodMonth = url.searchParams.get('month') || '2026-11';
+	const periodMonth = url.searchParams.get('month') || getCurrentPeriodKey();
 	const typeFilter = url.searchParams.get('type') || 'ALL';
 	const categoryFilter = url.searchParams.get('categoryId') || 'ALL';
 	const accountFilter = url.searchParams.get('accountId') || 'ALL';

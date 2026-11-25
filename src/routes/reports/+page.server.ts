@@ -1,8 +1,9 @@
 import type { Actions, PageServerLoad } from './$types';
 import { container } from '#lib/container';
+import { getCurrentPeriodKey } from '#lib/utils/date';
 
 export const load: PageServerLoad = async ({ url }) => {
-	const selectedPeriodKey = url.searchParams.get('period') || '2026-11';
+	const selectedPeriodKey = url.searchParams.get('period') || getCurrentPeriodKey();
 
 	const paginatedResult = await container.financialService.getTransactions({
 		periodMonth: selectedPeriodKey,

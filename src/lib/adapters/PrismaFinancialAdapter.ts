@@ -1,6 +1,7 @@
 import { prisma } from '#lib/db';
 import { getCurrentUserId } from '#lib/server/context';
 import { CacheManager } from '#lib/server/cache';
+import { getCurrentPeriodKey } from '#lib/utils/date';
 import type {
 	FinancialDataPort,
 	AccountEntity,
@@ -610,7 +611,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		}
 
 		if (sourcePeriodRecord.allocations.length === 0) {
-			throw new Error(`Periode ${sourcePeriodRecord.periodKey} belum memiliki pos alokasi anggaran.`);
+			throw new Error(
+				`Periode ${sourcePeriodRecord.periodKey} belum memiliki pos alokasi anggaran.`
+			);
 		}
 
 		const transactionResult = await prisma.$transaction(async (transactionClient) => {
@@ -784,7 +787,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 	): Promise<BudgetAllocationEntity> {
 		const currentUserId = await this.getResolvedUserId();
 
-		const resolvedPeriodRecord = await prisma.budgetPeriod.findFirst({
+		let resolvedPeriodRecord = await prisma.budgetPeriod.findFirst({
 			where: {
 				deletedAt: null,
 				createdBy: currentUserId,
@@ -792,7 +795,22 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			}
 		});
 
-		const targetPeriodId = resolvedPeriodRecord ? resolvedPeriodRecord.id : allocationData.periodId;
+		if (!resolvedPeriodRecord) {
+			const periodKey = /^\d{4}-\d{2}$/.test(allocationData.periodId)
+				? allocationData.periodId
+				: getCurrentPeriodKey();
+
+			resolvedPeriodRecord = await prisma.budgetPeriod.create({
+				data: {
+					periodKey,
+					targetIncomeFix: 0,
+					targetIncomePot: 0,
+					createdBy: currentUserId
+				}
+			});
+		}
+
+		const targetPeriodId = resolvedPeriodRecord.id;
 
 		const existingAllocation = await prisma.budgetAllocation.findFirst({
 			where: {

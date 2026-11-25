@@ -26,7 +26,7 @@
 		selectedReceiptDescription = '';
 	}
 
-	$effect(() => {
+	$effect.pre(() => {
 		selectedPeriodKey = data.currentPeriodKey;
 	});
 
@@ -162,7 +162,7 @@
 					<span>Transaksi Terbaru ({data.currentPeriodKey})</span>
 				</h2>
 				<a
-					href="/transactions"
+					href="/transactions?month={data.currentPeriodKey}"
 					class="flex items-center gap-1 text-xs font-medium text-[#DFC18A] hover:underline"
 				>
 					<span>Lihat Semua ({formattedTransactions.length})</span>
@@ -171,10 +171,7 @@
 			</div>
 
 			<Card className="p-4 sm:p-5">
-				<TransactionTable
-					transactions={formattedTransactions}
-					onviewreceipt={handleViewReceipt}
-				/>
+				<TransactionTable transactions={formattedTransactions} onviewreceipt={handleViewReceipt} />
 			</Card>
 		</div>
 

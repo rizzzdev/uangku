@@ -49,7 +49,7 @@
 	let currentAccount = $state('ALL');
 	let currentQuery = $state('');
 
-	$effect(() => {
+	$effect.pre(() => {
 		currentMonth = data.activeFilters.periodMonth;
 		currentType = data.activeFilters.typeFilter;
 		currentCategory = data.activeFilters.categoryFilter;

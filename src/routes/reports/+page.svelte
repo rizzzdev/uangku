@@ -7,7 +7,7 @@
 	let { data }: PageProps = $props();
 
 	let selectedPeriod = $state('');
-	$effect(() => {
+	$effect.pre(() => {
 		selectedPeriod = data.selectedPeriodKey;
 	});
 	let isExporting = $state(false);

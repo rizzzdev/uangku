@@ -10,7 +10,8 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 			currentUserSession: null,
 			accountOptions: [],
 			categoryOptions: [],
-			debtOptions: []
+			debtOptions: [],
+			receivableOptions: []
 		};
 	}
 
@@ -30,7 +31,13 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 			flowType: category.flowType
 		})),
 		debtOptions: debtRecords
-			.filter((debtRecord) => debtRecord.status !== 'PAID')
+			.filter((debtRecord) => debtRecord.type !== 'RECEIVABLE' && debtRecord.status !== 'PAID')
+			.map((debtRecord) => ({
+				value: debtRecord.id,
+				label: `${debtRecord.creditorName} (Sisa: Rp ${debtRecord.remainingAmount.toLocaleString('id-ID')})`
+			})),
+		receivableOptions: debtRecords
+			.filter((debtRecord) => debtRecord.type === 'RECEIVABLE' && debtRecord.status !== 'PAID')
 			.map((debtRecord) => ({
 				value: debtRecord.id,
 				label: `${debtRecord.creditorName} (Sisa: Rp ${debtRecord.remainingAmount.toLocaleString('id-ID')})`

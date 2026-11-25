@@ -48,10 +48,10 @@
 	function hasReceipt(receiptPath?: string | null): boolean {
 		return Boolean(
 			receiptPath &&
-				typeof receiptPath === 'string' &&
-				receiptPath.trim().length > 0 &&
-				receiptPath.trim() !== 'null' &&
-				receiptPath.trim() !== 'undefined'
+			typeof receiptPath === 'string' &&
+			receiptPath.trim().length > 0 &&
+			receiptPath.trim() !== 'null' &&
+			receiptPath.trim() !== 'undefined'
 		);
 	}
 
@@ -79,8 +79,37 @@
 			badge: 'debt_payment' as const,
 			sign: '−',
 			colorClass: 'text-amber-400'
+		},
+		RECEIVABLE_DISBURSEMENT: {
+			label: 'Beri Piutang',
+			badge: 'receivable_disbursement' as const,
+			sign: '−',
+			colorClass: 'text-sky-400'
+		},
+		RECEIVABLE_PAYMENT: {
+			label: 'Terima Piutang',
+			badge: 'receivable_payment' as const,
+			sign: '+',
+			colorClass: 'text-teal-400'
 		}
 	};
+
+	function getTransactionIconName(type: TransactionItemView['type']): string {
+		switch (type) {
+			case 'INCOME':
+				return 'arrow_downward';
+			case 'EXPENSE':
+				return 'arrow_upward';
+			case 'DEBT_PAYMENT':
+				return 'payments';
+			case 'RECEIVABLE_DISBURSEMENT':
+				return 'call_made';
+			case 'RECEIVABLE_PAYMENT':
+				return 'call_received';
+			default:
+				return 'swap_horiz';
+		}
+	}
 </script>
 
 <div class="w-full">
@@ -154,14 +183,7 @@
 									<div
 										class="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-white/5 text-[#8E8B96]"
 									>
-										<Icon
-											name={transactionItem.type === 'INCOME'
-												? 'arrow_downward'
-												: transactionItem.type === 'EXPENSE'
-													? 'arrow_upward'
-													: 'swap_horiz'}
-											size={18}
-										/>
+										<Icon name={getTransactionIconName(transactionItem.type)} size={18} />
 									</div>
 									<div class="min-w-0">
 										<div class="max-w-xs truncate font-medium text-[#F2F0EA]">
@@ -215,7 +237,7 @@
 										</button>
 									{:else if !onedit && !ondelete}
 										<span
-											class="inline-flex items-center justify-center rounded-lg p-1.5 text-[#5E5B66]/60 cursor-not-allowed select-none"
+											class="inline-flex cursor-not-allowed items-center justify-center rounded-lg p-1.5 text-[#5E5B66]/60 select-none"
 											title="Tidak ada bukti struk"
 										>
 											<Icon name="visibility_off" size={17} />
@@ -245,7 +267,8 @@
 													if (result.type === 'success') {
 														toast.success('Transaksi berhasil dihapus.', 'Transaksi Dihapus');
 													} else if (result.type === 'failure') {
-														const failureData = result.data as { errorMessage?: string } | undefined;
+														const failureData = result.data as
+															{ errorMessage?: string } | undefined;
 														toast.error(
 															failureData?.errorMessage || 'Gagal menghapus transaksi.',
 															'Penghapusan Gagal'
@@ -293,14 +316,7 @@
 						<div
 							class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-white/5 text-[#8E8B96]"
 						>
-							<Icon
-								name={transactionItem.type === 'INCOME'
-									? 'arrow_downward'
-									: transactionItem.type === 'EXPENSE'
-										? 'arrow_upward'
-										: 'swap_horiz'}
-								size={20}
-							/>
+							<Icon name={getTransactionIconName(transactionItem.type)} size={20} />
 						</div>
 						<div class="min-w-0">
 							<div class="truncate text-sm font-medium text-[#F2F0EA]">
@@ -339,7 +355,7 @@
 								</button>
 							{:else if !onedit && !ondelete}
 								<span
-									class="inline-flex items-center justify-center rounded-lg p-1.5 text-[#5E5B66]/60 cursor-not-allowed select-none"
+									class="inline-flex cursor-not-allowed items-center justify-center rounded-lg p-1.5 text-[#5E5B66]/60 select-none"
 									title="Tidak ada bukti struk"
 								>
 									<Icon name="visibility_off" size={16} />

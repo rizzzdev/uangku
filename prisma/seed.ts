@@ -12,6 +12,7 @@ const SEED_PERIOD_ID = '33333333-3333-3333-3333-333333333333';
 const SEED_PERIOD_KEY = '2026-11';
 
 const SEED_DEBT_RECORD_ID = '44444444-4444-4444-4444-444444444444';
+const SEED_RECEIVABLE_RECORD_ID = '44444444-4444-4444-4444-444444444445';
 
 const SEED_CATEGORIES = [
 	{
@@ -301,11 +302,12 @@ async function seedDatabase(): Promise<void> {
 		`✅ ${SEED_CATEGORIES.length} Kategori Pengeluaran & ${SEED_INCOME_CATEGORIES.length} Kategori Pemasukan berhasil di-seed.`
 	);
 
-	// 4. Seed Debt Record
+	// 4. Seed Debt & Receivable Records
 	const seededDebt = await prisma.debtRecord.upsert({
 		where: { id: SEED_DEBT_RECORD_ID },
 		create: {
 			id: SEED_DEBT_RECORD_ID,
+			type: 'PAYABLE',
 			creditorName: 'Koperasi Karyawan',
 			principalAmount: 3000000,
 			remainingAmount: 1800000,
@@ -315,6 +317,7 @@ async function seedDatabase(): Promise<void> {
 			createdBy: SEED_USER_ID
 		},
 		update: {
+			type: 'PAYABLE',
 			creditorName: 'Koperasi Karyawan',
 			principalAmount: 3000000,
 			remainingAmount: 1800000,
@@ -323,6 +326,31 @@ async function seedDatabase(): Promise<void> {
 	});
 	console.log(
 		`✅ Catatan Utang berhasil di-seed: ${seededDebt.creditorName} (Sisa: ${seededDebt.remainingAmount})`
+	);
+
+	const seededReceivable = await prisma.debtRecord.upsert({
+		where: { id: SEED_RECEIVABLE_RECORD_ID },
+		create: {
+			id: SEED_RECEIVABLE_RECORD_ID,
+			type: 'RECEIVABLE',
+			creditorName: 'Budi Santoso (Rekan Tim)',
+			principalAmount: 1500000,
+			remainingAmount: 1000000,
+			dueDate: new Date('2026-12-20T00:00:00Z'),
+			status: 'PARTIAL',
+			notes: 'Talangan biaya tiket perjalanan dinas',
+			createdBy: SEED_USER_ID
+		},
+		update: {
+			type: 'RECEIVABLE',
+			creditorName: 'Budi Santoso (Rekan Tim)',
+			principalAmount: 1500000,
+			remainingAmount: 1000000,
+			status: 'PARTIAL'
+		}
+	});
+	console.log(
+		`✅ Catatan Piutang berhasil di-seed: ${seededReceivable.creditorName} (Sisa: ${seededReceivable.remainingAmount})`
 	);
 
 	// 5. Seed Realistic Transactions
@@ -376,6 +404,16 @@ async function seedDatabase(): Promise<void> {
 			amount: 320000,
 			transactionDate: new Date('2026-11-12T14:20:00Z'),
 			description: 'Langganan Anthropic Claude Pro'
+		},
+		{
+			id: '66666666-6666-6666-6666-666666666606',
+			accountId: SEED_REGULAR_ACCOUNT_ID,
+			categoryId: null,
+			debtRecordId: SEED_RECEIVABLE_RECORD_ID,
+			type: 'RECEIVABLE_PAYMENT' as const,
+			amount: 500000,
+			transactionDate: new Date('2026-11-15T11:00:00Z'),
+			description: 'Penerimaan piutang dari Budi Santoso (Cicilan ke-1)'
 		}
 	];
 

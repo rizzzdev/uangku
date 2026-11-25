@@ -80,6 +80,8 @@ export const actions: Actions = {
 					toAccountId: validationResult.data.toAccountId ?? null,
 					categoryId: validationResult.data.categoryId ?? null,
 					debtRecordId: validationResult.data.debtRecordId ?? null,
+					borrowerName: validationResult.data.borrowerName ?? null,
+					dueDate: validationResult.data.dueDate ?? null,
 					transactionDate: validationResult.data.transactionDate,
 					description: validationResult.data.description
 				},
@@ -127,6 +129,8 @@ export const actions: Actions = {
 					toAccountId: validationResult.data.toAccountId ?? null,
 					categoryId: validationResult.data.categoryId ?? null,
 					debtRecordId: validationResult.data.debtRecordId ?? null,
+					borrowerName: validationResult.data.borrowerName ?? null,
+					dueDate: validationResult.data.dueDate ?? null,
 					transactionDate: validationResult.data.transactionDate,
 					description: validationResult.data.description
 				},

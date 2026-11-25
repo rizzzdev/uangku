@@ -6,6 +6,7 @@ import type {
 	CategoryFlowTypeEnum,
 	DashboardMetricsSummary,
 	DebtRecordEntity,
+	DebtTypeEnum,
 	TransactionEntity
 } from './types';
 import type {
@@ -69,10 +70,13 @@ export interface FinancialDataPort {
 	): Promise<TransactionEntity>;
 	deleteTransaction(transactionId: string): Promise<void>;
 
-	// Debts
-	listDebtRecords(): Promise<DebtRecordEntity[]>;
+	// Debts & Receivables
+	listDebtRecords(type?: DebtTypeEnum): Promise<DebtRecordEntity[]>;
 	getDebtRecordById(debtId: string): Promise<DebtRecordEntity | null>;
-	createDebtRecord(dto: CreateDebtRecordDTO): Promise<DebtRecordEntity>;
+	createDebtRecord(
+		dto: CreateDebtRecordDTO,
+		receiptPath?: string | null
+	): Promise<DebtRecordEntity>;
 	updateDebtRecord(dto: UpdateDebtRecordDTO): Promise<DebtRecordEntity>;
 	recordDebtPayment(
 		dto: RecordDebtPaymentDTO,

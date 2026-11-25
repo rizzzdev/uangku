@@ -42,6 +42,10 @@ function translateTransactionType(type: string): string {
 			return 'Transfer Saldo';
 		case 'DEBT_PAYMENT':
 			return 'Cicilan Utang';
+		case 'RECEIVABLE_DISBURSEMENT':
+			return 'Beri Piutang';
+		case 'RECEIVABLE_PAYMENT':
+			return 'Terima Piutang';
 		default:
 			return type;
 	}
@@ -192,7 +196,7 @@ export function downloadMonthlyReportPdf(reportData: MonthlyFinancialReportData)
 		txItem.description,
 		txItem.category?.name || '-',
 		txItem.account?.name || '-',
-		`${txItem.type === 'INCOME' ? '+' : '-'}${formatRupiah(txItem.amount)}`
+		`${txItem.type === 'INCOME' || txItem.type === 'RECEIVABLE_PAYMENT' ? '+' : txItem.type === 'TRANSFER' ? '' : '-'}${formatRupiah(txItem.amount)}`
 	]);
 
 	autoTable(documentInstance, {

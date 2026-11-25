@@ -1,8 +1,4 @@
-import {
-	validateObject,
-	validateFormData,
-	validateFieldValue
-} from '../src/lib/utils/validation';
+import { validateObject, validateFormData, validateFieldValue } from '../src/lib/utils/validation';
 import {
 	createAccountSchema,
 	updateAccountFormSchema,
@@ -128,7 +124,10 @@ const invalidCategoryShortName = validateObject(createBudgetCategorySchema, {
 	name: 'X',
 	flowType: 'EXPENSE'
 });
-assertCondition('Reject category name shorter than 2 characters', !invalidCategoryShortName.success);
+assertCondition(
+	'Reject category name shorter than 2 characters',
+	!invalidCategoryShortName.success
+);
 
 const invalidCategoryHexColor = validateObject(createBudgetCategorySchema, {
 	name: 'Transportasi',
@@ -236,6 +235,50 @@ const invalidDebtPaymentNegative = validateObject(recordDebtPaymentSchema, {
 });
 assertCondition('Reject negative debt payment amount', !invalidDebtPaymentNegative.success);
 
+const validReceivableFormWithTransaction = validateObject(createDebtRecordFormSchema, {
+	type: 'RECEIVABLE',
+	creditorName: 'Budi Santoso',
+	principalAmount: '750000',
+	remainingAmount: '',
+	recordAsTransaction: 'on',
+	accountId: 'acc-uuid-001',
+	transactionDate: '2026-11-26',
+	dueDate: '2026-12-20',
+	notes: 'Talangan perjalanan'
+});
+assertCondition(
+	'Valid receivable form with recordAsTransaction succeeds',
+	validReceivableFormWithTransaction.success &&
+		validReceivableFormWithTransaction.data.type === 'RECEIVABLE' &&
+		validReceivableFormWithTransaction.data.recordAsTransaction === true &&
+		validReceivableFormWithTransaction.data.remainingAmount === 750000
+);
+
+const invalidReceivableMissingAccountWhenTxEnabled = validateObject(createDebtRecordFormSchema, {
+	type: 'RECEIVABLE',
+	creditorName: 'Budi Santoso',
+	principalAmount: '750000',
+	remainingAmount: '',
+	recordAsTransaction: 'true',
+	accountId: '',
+	transactionDate: '2026-11-26'
+});
+assertCondition(
+	'Reject receivable with recordAsTransaction=true when accountId is missing',
+	!invalidReceivableMissingAccountWhenTxEnabled.success
+);
+
+const invalidDebtRemainingGreaterThanPrincipal = validateObject(createDebtRecordSchema, {
+	type: 'RECEIVABLE',
+	creditorName: 'Budi Santoso',
+	principalAmount: 500000,
+	remainingAmount: 600000
+});
+assertCondition(
+	'Reject remainingAmount greater than principalAmount',
+	!invalidDebtRemainingGreaterThanPrincipal.success
+);
+
 // -----------------------------------------------------------------
 // 5. Transaction Schemas
 // -----------------------------------------------------------------
@@ -285,6 +328,56 @@ assertCondition(
 	'Reject zero transaction amount',
 	!invalidTransactionZeroAmount.success &&
 		invalidTransactionZeroAmount.errorMessage === 'Nominal transaksi harus lebih besar dari 0.'
+);
+
+const validReceivableDisbursementTx = validateObject(createTransactionSchema, {
+	type: 'RECEIVABLE_DISBURSEMENT',
+	amount: '500000',
+	accountId: 'acc-uuid-bank',
+	borrowerName: 'Rina Wijaya',
+	dueDate: '2026-12-15',
+	transactionDate: '2026-11-26',
+	description: 'Pinjaman modal usaha Rina'
+});
+assertCondition(
+	'Valid RECEIVABLE_DISBURSEMENT transaction succeeds',
+	validReceivableDisbursementTx.success
+);
+
+const invalidReceivableDisbursementNoBorrower = validateObject(createTransactionSchema, {
+	type: 'RECEIVABLE_DISBURSEMENT',
+	amount: '500000',
+	accountId: 'acc-uuid-bank',
+	borrowerName: '',
+	transactionDate: '2026-11-26',
+	description: 'Pinjaman tanpa nama'
+});
+assertCondition(
+	'Reject RECEIVABLE_DISBURSEMENT without borrowerName or debtRecordId',
+	!invalidReceivableDisbursementNoBorrower.success
+);
+
+const validReceivablePaymentTx = validateObject(createTransactionSchema, {
+	type: 'RECEIVABLE_PAYMENT',
+	amount: '250000',
+	accountId: 'acc-uuid-bank',
+	debtRecordId: 'receivable-001',
+	transactionDate: '2026-11-26',
+	description: 'Cicilan piutang Rina ke-1'
+});
+assertCondition('Valid RECEIVABLE_PAYMENT transaction succeeds', validReceivablePaymentTx.success);
+
+const invalidReceivablePaymentNoRecord = validateObject(createTransactionSchema, {
+	type: 'RECEIVABLE_PAYMENT',
+	amount: '250000',
+	accountId: 'acc-uuid-bank',
+	debtRecordId: '',
+	transactionDate: '2026-11-26',
+	description: 'Cicilan piutang tanpa pilihan'
+});
+assertCondition(
+	'Reject RECEIVABLE_PAYMENT without debtRecordId',
+	!invalidReceivablePaymentNoRecord.success
 );
 
 // -----------------------------------------------------------------
@@ -379,10 +472,7 @@ assertCondition(
 );
 
 const realtimeValidAccountName = validateFieldValue(createAccountSchema, 'name', 'BCA Prioritas');
-assertCondition(
-	'validateFieldValue passes valid account name',
-	realtimeValidAccountName === ''
-);
+assertCondition('validateFieldValue passes valid account name', realtimeValidAccountName === '');
 
 const realtimeNegativeDebtPayment = validateFieldValue(
 	recordDebtPaymentSchema,
@@ -394,7 +484,11 @@ assertCondition(
 	realtimeNegativeDebtPayment === 'Nominal pembayaran harus lebih besar dari 0.'
 );
 
-const realtimeInvalidEmail = validateFieldValue(registerUserSchema, 'email', 'invalid-email-string');
+const realtimeInvalidEmail = validateFieldValue(
+	registerUserSchema,
+	'email',
+	'invalid-email-string'
+);
 assertCondition(
 	'validateFieldValue detects invalid email format in realtime',
 	realtimeInvalidEmail === 'Format alamat email tidak valid.'

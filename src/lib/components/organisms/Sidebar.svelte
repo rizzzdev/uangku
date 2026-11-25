@@ -36,7 +36,7 @@
 		{ href: '/accounts', label: 'Rekening', icon: 'account_balance_wallet' },
 		{ href: '/budgets', label: 'Budget', icon: 'pie_chart' },
 		{ href: '/categories', label: 'Kategori', icon: 'category' },
-		{ href: '/debts', label: 'Utang', icon: 'account_balance' },
+		{ href: '/debts', label: 'Utang & Piutang', icon: 'account_balance' },
 		{ href: '/reports', label: 'Rekap & Laporan', icon: 'summarize' },
 		{ href: '/profile', label: 'Profil Pengguna', icon: 'manage_accounts' }
 	];

@@ -136,7 +136,13 @@
 										? 'arrow_downward'
 										: transactionRecord.type === 'EXPENSE'
 											? 'arrow_upward'
-											: 'swap_horiz'}
+											: transactionRecord.type === 'RECEIVABLE_DISBURSEMENT'
+												? 'call_made'
+												: transactionRecord.type === 'RECEIVABLE_PAYMENT'
+													? 'call_received'
+													: transactionRecord.type === 'DEBT_PAYMENT'
+														? 'payments'
+														: 'swap_horiz'}
 									size={16}
 								/>
 							</div>
@@ -153,12 +159,21 @@
 						<div
 							class="flex-none text-right font-semibold {transactionRecord.type === 'INCOME'
 								? 'text-emerald-400'
-								: 'text-red-400'}"
+								: transactionRecord.type === 'RECEIVABLE_PAYMENT'
+									? 'text-teal-400'
+									: transactionRecord.type === 'RECEIVABLE_DISBURSEMENT'
+										? 'text-sky-400'
+										: transactionRecord.type === 'TRANSFER'
+											? 'text-[#DFC18A]'
+											: 'text-red-400'}"
 						>
 							<span class="money">
-								{transactionRecord.type === 'INCOME' ? '+' : '−'}{formatRupiah(
-									transactionRecord.amount
-								)}
+								{transactionRecord.type === 'INCOME' ||
+								transactionRecord.type === 'RECEIVABLE_PAYMENT'
+									? '+'
+									: transactionRecord.type === 'TRANSFER'
+										? ''
+										: '−'}{formatRupiah(transactionRecord.amount)}
 							</span>
 						</div>
 					</div>

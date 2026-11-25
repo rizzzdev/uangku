@@ -2,7 +2,14 @@ export type AccountTypeEnum = 'CASH' | 'REGULAR' | 'SAVINGS';
 export type CategoryFlowTypeEnum = 'INCOME' | 'EXPENSE';
 export type ExpenseCategoryTypeEnum = 'MANDATORY' | 'OPTIONAL';
 export type IncomeCategoryTypeEnum = 'FIXED' | 'VARIABLE';
-export type TransactionTypeEnum = 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'DEBT_PAYMENT';
+export type TransactionTypeEnum =
+	| 'INCOME'
+	| 'EXPENSE'
+	| 'TRANSFER'
+	| 'DEBT_PAYMENT'
+	| 'RECEIVABLE_DISBURSEMENT'
+	| 'RECEIVABLE_PAYMENT';
+export type DebtTypeEnum = 'PAYABLE' | 'RECEIVABLE';
 export type DebtStatusEnum = 'UNPAID' | 'PARTIAL' | 'PAID';
 
 export interface AccountEntity {
@@ -72,6 +79,7 @@ export interface TransactionEntity {
 
 export interface DebtRecordEntity {
 	id: string;
+	type: DebtTypeEnum;
 	creditorName: string;
 	principalAmount: number;
 	remainingAmount: number;
@@ -93,6 +101,8 @@ export interface DashboardMetricsSummary {
 	savingsAccountsCount: number;
 	activeDebtsCount: number;
 	totalRemainingDebt: number;
+	activeReceivablesCount: number;
+	totalRemainingReceivable: number;
 	autoSweepTargetAccountName?: string | null;
 	recentTransactions: TransactionEntity[];
 	budgetAllocations: BudgetAllocationEntity[];

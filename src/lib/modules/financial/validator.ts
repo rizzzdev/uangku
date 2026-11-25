@@ -16,10 +16,7 @@ export const createAccountSchema = z.object({
 		(val) => (val === '' || val === null || val === undefined ? 0 : val),
 		z.coerce.number().min(0, { message: 'Saldo awal tidak boleh negatif.' })
 	),
-	accountNumber: z.preprocess(
-		(val) => (val === '' ? null : val),
-		z.string().optional().nullable()
-	),
+	accountNumber: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
 	interestRatePa: z.preprocess(
 		(val) => (val === '' || val === null || val === undefined ? null : val),
 		z.coerce.number().min(0).max(100).optional().nullable()
@@ -43,10 +40,7 @@ export const updateAccountSchema = z.object({
 		(val) => (val === '' || val === null || val === undefined ? 0 : val),
 		z.coerce.number().min(0, { message: 'Saldo tidak boleh negatif.' })
 	),
-	accountNumber: z.preprocess(
-		(val) => (val === '' ? null : val),
-		z.string().optional().nullable()
-	),
+	accountNumber: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
 	interestRatePa: z.preprocess(
 		(val) => (val === '' || val === null || val === undefined ? null : val),
 		z.coerce.number().min(0).max(100).optional().nullable()
@@ -166,55 +160,137 @@ export const deleteBudgetCategorySchema = z.object({
 });
 
 // ==========================================
-// 4. DEBT SCHEMAS
+// 4. DEBT & RECEIVABLE SCHEMAS
 // ==========================================
 
-export const createDebtRecordSchema = z.object({
-	creditorName: z.string().min(2, { message: 'Nama kreditur minimal 2 karakter.' }),
-	principalAmount: z.coerce
-		.number()
-		.positive({ message: 'Pokok pinjaman harus lebih besar dari 0.' }),
-	remainingAmount: z.coerce.number().min(0, { message: 'Sisa utang tidak boleh negatif.' }),
-	dueDate: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
-	notes: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable())
+export const debtTypeEnum = z.enum(['PAYABLE', 'RECEIVABLE'], {
+	message: 'Tipe catatan utang/piutang tidak valid.'
 });
+
+export const transactionTypeEnum = z.enum(
+	[
+		'INCOME',
+		'EXPENSE',
+		'TRANSFER',
+		'DEBT_PAYMENT',
+		'RECEIVABLE_DISBURSEMENT',
+		'RECEIVABLE_PAYMENT'
+	],
+	{
+		message: 'Tipe transaksi tidak valid.'
+	}
+);
+
+function applyDebtCrossFieldRules(
+	data: {
+		principalAmount: number;
+		remainingAmount: number;
+		recordAsTransaction?: boolean;
+		accountId?: string | null;
+		transactionDate?: string | null;
+	},
+	ctx: z.RefinementCtx
+): void {
+	if (data.remainingAmount > data.principalAmount) {
+		ctx.addIssue({
+			code: 'custom',
+			path: ['remainingAmount'],
+			message: 'Sisa nominal tidak boleh melebihi pokok pinjaman.'
+		});
+	}
+	if (data.recordAsTransaction) {
+		if (!data.accountId) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['accountId'],
+				message: 'Rekening sumber/tujuan wajib dipilih saat mencatat transaksi baru.'
+			});
+		}
+		if (!data.transactionDate) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['transactionDate'],
+				message: 'Tanggal transaksi wajib diisi saat mencatat transaksi baru.'
+			});
+		}
+	}
+}
+
+export const createDebtRecordSchema = z
+	.object({
+		type: debtTypeEnum.optional(),
+		creditorName: z.string().min(2, { message: 'Nama pihak terkait minimal 2 karakter.' }),
+		principalAmount: z.coerce
+			.number()
+			.positive({ message: 'Pokok pinjaman harus lebih besar dari 0.' }),
+		remainingAmount: z.coerce.number().min(0, { message: 'Sisa nominal tidak boleh negatif.' }),
+		dueDate: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
+		notes: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
+		recordAsTransaction: z
+			.preprocess((val) => val === true || val === 'true' || val === 'on', z.boolean())
+			.optional(),
+		accountId: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
+		transactionDate: z.preprocess(
+			(val) => (val === '' ? null : val),
+			z.string().optional().nullable()
+		)
+	})
+	.superRefine(applyDebtCrossFieldRules);
 
 export const createDebtRecordFormSchema = z
 	.object({
-		creditorName: z.string().min(2, { message: 'Nama kreditur minimal 2 karakter.' }),
+		type: debtTypeEnum.optional().default('PAYABLE'),
+		creditorName: z.string().min(2, { message: 'Nama pihak terkait minimal 2 karakter.' }),
 		principalAmount: z.coerce
 			.number()
 			.positive({ message: 'Pokok pinjaman harus lebih besar dari 0.' }),
 		remainingAmount: z.preprocess(
 			(val) => (val === '' || val === null || val === undefined ? undefined : val),
-			z.coerce.number().min(0, { message: 'Sisa utang tidak boleh negatif.' }).optional()
+			z.coerce.number().min(0, { message: 'Sisa nominal tidak boleh negatif.' }).optional()
 		),
 		dueDate: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
-		notes: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable())
+		notes: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
+		recordAsTransaction: z
+			.preprocess((val) => val === true || val === 'true' || val === 'on', z.boolean())
+			.optional()
+			.default(false),
+		accountId: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
+		transactionDate: z.preprocess(
+			(val) => (val === '' ? null : val),
+			z.string().optional().nullable()
+		)
 	})
 	.transform((data) => ({
 		...data,
 		remainingAmount:
 			data.remainingAmount !== undefined ? data.remainingAmount : data.principalAmount
-	}));
+	}))
+	.superRefine(applyDebtCrossFieldRules);
 
-export const updateDebtRecordSchema = z.object({
-	id: z.string().min(1, { message: 'ID catatan utang wajib diisi.' }),
-	creditorName: z.string().min(2, { message: 'Nama kreditur minimal 2 karakter.' }),
+const updateDebtRecordBaseObject = z.object({
+	id: z.string().min(1, { message: 'ID catatan utang/piutang wajib diisi.' }),
+	type: debtTypeEnum.optional(),
+	creditorName: z.string().min(2, { message: 'Nama pihak terkait minimal 2 karakter.' }),
 	principalAmount: z.coerce
 		.number()
 		.positive({ message: 'Pokok pinjaman harus lebih besar dari 0.' }),
-	remainingAmount: z.coerce.number().min(0, { message: 'Sisa utang tidak boleh negatif.' }),
+	remainingAmount: z.coerce.number().min(0, { message: 'Sisa nominal tidak boleh negatif.' }),
 	dueDate: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
 	notes: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable())
 });
 
-export const updateDebtRecordFormSchema = updateDebtRecordSchema.omit({ id: true }).extend({
-	debtRecordId: z.string().min(1, { message: 'ID catatan utang tidak valid.' })
-});
+export const updateDebtRecordSchema =
+	updateDebtRecordBaseObject.superRefine(applyDebtCrossFieldRules);
+
+export const updateDebtRecordFormSchema = updateDebtRecordBaseObject
+	.omit({ id: true })
+	.extend({
+		debtRecordId: z.string().min(1, { message: 'ID catatan utang/piutang tidak valid.' })
+	})
+	.superRefine(applyDebtCrossFieldRules);
 
 export const recordDebtPaymentSchema = z.object({
-	debtRecordId: z.string().min(1, { message: 'Catatan utang wajib dipilih.' }),
+	debtRecordId: z.string().min(1, { message: 'Catatan utang/piutang wajib dipilih.' }),
 	accountId: z.string().min(1, { message: 'Rekening pembayaran wajib dipilih.' }),
 	paymentAmount: z.coerce
 		.number()
@@ -224,25 +300,69 @@ export const recordDebtPaymentSchema = z.object({
 });
 
 export const deleteDebtRecordSchema = z.object({
-	debtId: z.string().min(1, { message: 'ID catatan utang tidak valid.' })
+	debtId: z.string().min(1, { message: 'ID catatan utang/piutang tidak valid.' })
 });
 
 // ==========================================
 // 5. TRANSACTION SCHEMAS
 // ==========================================
 
-export const createTransactionSchema = z.object({
-	type: z.enum(['INCOME', 'EXPENSE', 'TRANSFER', 'DEBT_PAYMENT'], {
-		message: 'Tipe transaksi tidak valid.'
-	}),
+function applyTransactionCrossFieldRules(
+	data: {
+		type: z.infer<typeof transactionTypeEnum>;
+		accountId: string;
+		toAccountId?: string | null;
+		debtRecordId?: string | null;
+		borrowerName?: string | null;
+	},
+	ctx: z.RefinementCtx
+): void {
+	if (data.type === 'TRANSFER') {
+		if (!data.toAccountId) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['toAccountId'],
+				message: 'Rekening tujuan transfer wajib dipilih.'
+			});
+		} else if (data.toAccountId === data.accountId) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['toAccountId'],
+				message: 'Rekening asal dan tujuan tidak boleh sama.'
+			});
+		}
+	} else if (data.type === 'DEBT_PAYMENT' && !data.debtRecordId) {
+		ctx.addIssue({
+			code: 'custom',
+			path: ['debtRecordId'],
+			message: 'Catatan utang wajib dipilih.'
+		});
+	} else if (data.type === 'RECEIVABLE_PAYMENT' && !data.debtRecordId) {
+		ctx.addIssue({
+			code: 'custom',
+			path: ['debtRecordId'],
+			message: 'Catatan piutang wajib dipilih.'
+		});
+	} else if (data.type === 'RECEIVABLE_DISBURSEMENT' && !data.debtRecordId) {
+		if (!data.borrowerName || data.borrowerName.trim().length < 2) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['borrowerName'],
+				message: 'Nama peminjam minimal 2 karakter.'
+			});
+		}
+	}
+}
+
+const createTransactionBaseObject = z.object({
+	type: transactionTypeEnum,
 	amount: z.coerce.number().positive({ message: 'Nominal transaksi harus lebih besar dari 0.' }),
 	accountId: z.string().min(1, { message: 'Rekening asal wajib dipilih.' }),
 	toAccountId: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
 	categoryId: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
-	debtRecordId: z.preprocess(
-		(val) => (val === '' ? null : val),
-		z.string().optional().nullable()
-	),
+	debtRecordId: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
+	borrowerName: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
+	dueDate: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
 	transactionDate: z.string().min(1, { message: 'Tanggal transaksi wajib diisi.' }),
 	description: z
 		.string()
@@ -250,25 +370,15 @@ export const createTransactionSchema = z.object({
 		.max(255, { message: 'Deskripsi maksimal 255 karakter.' })
 });
 
-export const updateTransactionSchema = z.object({
-	transactionId: z.string().min(1, { message: 'ID transaksi tidak valid.' }),
-	type: z.enum(['INCOME', 'EXPENSE', 'TRANSFER', 'DEBT_PAYMENT'], {
-		message: 'Tipe transaksi tidak valid.'
-	}),
-	amount: z.coerce.number().positive({ message: 'Nominal transaksi harus lebih besar dari 0.' }),
-	accountId: z.string().min(1, { message: 'Rekening asal wajib dipilih.' }),
-	toAccountId: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
-	categoryId: z.preprocess((val) => (val === '' ? null : val), z.string().optional().nullable()),
-	debtRecordId: z.preprocess(
-		(val) => (val === '' ? null : val),
-		z.string().optional().nullable()
-	),
-	transactionDate: z.string().min(1, { message: 'Tanggal transaksi wajib diisi.' }),
-	description: z
-		.string()
-		.min(3, { message: 'Keterangan transaksi minimal 3 karakter.' })
-		.max(255, { message: 'Deskripsi maksimal 255 karakter.' })
-});
+export const createTransactionSchema = createTransactionBaseObject.superRefine(
+	applyTransactionCrossFieldRules
+);
+
+export const updateTransactionSchema = createTransactionBaseObject
+	.extend({
+		transactionId: z.string().min(1, { message: 'ID transaksi tidak valid.' })
+	})
+	.superRefine(applyTransactionCrossFieldRules);
 
 export const deleteTransactionSchema = z.object({
 	transactionId: z.string().min(1, { message: 'ID transaksi tidak valid.' })

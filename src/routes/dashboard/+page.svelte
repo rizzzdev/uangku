@@ -146,7 +146,9 @@
 			title="Sisa Utang Berjalan"
 			amount={formatRupiah(metrics.totalRemainingDebt)}
 			icon="pending_actions"
-			deltaText="{metrics.activeDebtsCount} Pinjaman Aktif"
+			deltaText={metrics.activeReceivablesCount > 0 || metrics.totalRemainingReceivable > 0
+				? `${metrics.activeDebtsCount} Utang • Piutang ${formatRupiah(metrics.totalRemainingReceivable)}`
+				: `${metrics.activeDebtsCount} Pinjaman Aktif`}
 			deltaType={metrics.totalRemainingDebt > 0 ? 'negative' : 'neutral'}
 			iconColorStyle="red"
 		/>

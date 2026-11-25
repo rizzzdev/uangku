@@ -6,6 +6,8 @@
 		| 'expense'
 		| 'transfer'
 		| 'debt_payment'
+		| 'receivable_disbursement'
+		| 'receivable_payment'
 		| 'debt_unpaid'
 		| 'debt_partial'
 		| 'debt_paid'
@@ -33,6 +35,16 @@
 		expense: { background: 'bg-red-500/15', text: 'text-red-400', iconName: 'arrow_upward' },
 		transfer: { background: 'bg-[#C9A96A]/15', text: 'text-[#DFC18A]', iconName: 'swap_horiz' },
 		debt_payment: { background: 'bg-amber-500/15', text: 'text-amber-400', iconName: 'payments' },
+		receivable_disbursement: {
+			background: 'bg-sky-500/15',
+			text: 'text-sky-400',
+			iconName: 'call_made'
+		},
+		receivable_payment: {
+			background: 'bg-teal-500/15',
+			text: 'text-teal-400',
+			iconName: 'call_received'
+		},
 		debt_unpaid: { background: 'bg-red-500/15', text: 'text-red-400', iconName: 'pending_actions' },
 		debt_partial: {
 			background: 'bg-amber-500/15',

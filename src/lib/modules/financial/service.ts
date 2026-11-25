@@ -7,6 +7,7 @@ import type {
 	CategoryFlowTypeEnum,
 	DashboardMetricsSummary,
 	DebtRecordEntity,
+	DebtTypeEnum,
 	TransactionEntity
 } from './types';
 import type {
@@ -155,18 +156,21 @@ export class FinancialService {
 		await this.financialPort.deleteTransaction(transactionId);
 	}
 
-	// Debt Operations
-	async getDebtRecords(): Promise<DebtRecordEntity[]> {
-		return await this.financialPort.listDebtRecords();
+	// Debt & Receivable Operations
+	async getDebtRecords(type?: DebtTypeEnum): Promise<DebtRecordEntity[]> {
+		return await this.financialPort.listDebtRecords(type);
 	}
 
 	async getDebtRecordById(debtId: string): Promise<DebtRecordEntity | null> {
 		return await this.financialPort.getDebtRecordById(debtId);
 	}
 
-	async createDebtRecord(dto: CreateDebtRecordDTO): Promise<DebtRecordEntity> {
+	async createDebtRecord(
+		dto: CreateDebtRecordDTO,
+		receiptPath?: string | null
+	): Promise<DebtRecordEntity> {
 		const validatedData = createDebtRecordSchema.parse(dto);
-		return await this.financialPort.createDebtRecord(validatedData);
+		return await this.financialPort.createDebtRecord(validatedData, receiptPath);
 	}
 
 	async updateDebtRecord(dto: UpdateDebtRecordDTO): Promise<DebtRecordEntity> {

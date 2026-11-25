@@ -11,11 +11,20 @@
 		flowType?: 'INCOME' | 'EXPENSE';
 	}
 
+	type ModalTransactionType =
+		| 'EXPENSE'
+		| 'INCOME'
+		| 'TRANSFER'
+		| 'DEBT_PAYMENT'
+		| 'RECEIVABLE_DISBURSEMENT'
+		| 'RECEIVABLE_PAYMENT';
+
 	interface QuickTransactionModalProperties {
 		isOpen: boolean;
 		accountOptions: SelectOptionItem[];
 		categoryOptions: TransactionCategoryOptionItem[];
 		debtOptions?: SelectOptionItem[];
+		receivableOptions?: SelectOptionItem[];
 		editTransaction?: TransactionItemView | null;
 		onclose: () => void;
 	}
@@ -25,16 +34,19 @@
 		accountOptions,
 		categoryOptions,
 		debtOptions = [],
+		receivableOptions = [],
 		editTransaction = null,
 		onclose
 	}: QuickTransactionModalProperties = $props();
 
-	let transactionType = $state<'EXPENSE' | 'INCOME' | 'TRANSFER' | 'DEBT_PAYMENT'>('EXPENSE');
+	let transactionType = $state<ModalTransactionType>('EXPENSE');
 	let amountInput = $state('');
 	let accountIdInput = $state('');
 	let toAccountIdInput = $state('');
 	let categoryIdInput = $state('');
 	let debtRecordIdInput = $state('');
+	let borrowerNameInput = $state('');
+	let dueDateInput = $state('');
 	let descriptionInput = $state('');
 	let transactionDateInput = $state(new Date().toISOString().slice(0, 10));
 
@@ -55,7 +67,13 @@
 				accountIdInput = editTransaction.accountId || (accountOptions[0]?.value ?? '');
 				toAccountIdInput = editTransaction.toAccountId || (accountOptions[1]?.value ?? '');
 				categoryIdInput = editTransaction.categoryId || '';
-				debtRecordIdInput = editTransaction.debtRecordId || (debtOptions[0]?.value ?? '');
+				debtRecordIdInput =
+					editTransaction.debtRecordId ||
+					(editTransaction.type === 'RECEIVABLE_PAYMENT'
+						? (receivableOptions[0]?.value ?? '')
+						: (debtOptions[0]?.value ?? ''));
+				borrowerNameInput = '';
+				dueDateInput = '';
 			} else {
 				transactionType = 'EXPENSE';
 				amountInput = '';
@@ -65,10 +83,13 @@
 				toAccountIdInput = accountOptions[1]?.value ?? '';
 				categoryIdInput = '';
 				debtRecordIdInput = debtOptions[0]?.value ?? '';
+				borrowerNameInput = '';
+				dueDateInput = '';
 			}
 			amountErrorMessage = '';
 			descriptionErrorMessage = '';
 			transferErrorMessage = '';
+			borrowerErrorMessage = '';
 		}
 	});
 
@@ -88,6 +109,21 @@
 				) {
 					categoryIdInput = incomeCategories[0].value;
 				}
+			} else if (transactionType === 'DEBT_PAYMENT') {
+				if (debtOptions.length > 0 && !debtOptions.some((d) => d.value === debtRecordIdInput)) {
+					debtRecordIdInput = debtOptions[0].value;
+				} else if (debtOptions.length === 0) {
+					debtRecordIdInput = '';
+				}
+			} else if (transactionType === 'RECEIVABLE_PAYMENT') {
+				if (
+					receivableOptions.length > 0 &&
+					!receivableOptions.some((r) => r.value === debtRecordIdInput)
+				) {
+					debtRecordIdInput = receivableOptions[0].value;
+				} else if (receivableOptions.length === 0) {
+					debtRecordIdInput = '';
+				}
 			}
 		}
 	});
@@ -96,6 +132,7 @@
 	let amountErrorMessage = $state('');
 	let descriptionErrorMessage = $state('');
 	let transferErrorMessage = $state('');
+	let borrowerErrorMessage = $state('');
 	let isSubmitting = $state(false);
 
 	function validateAmountRealtime(): void {
@@ -110,6 +147,16 @@
 		);
 	}
 
+	function validateBorrowerRealtime(): void {
+		if (transactionType === 'RECEIVABLE_DISBURSEMENT' && !editTransaction?.debtRecordId) {
+			if (!borrowerNameInput.trim() || borrowerNameInput.trim().length < 2) {
+				borrowerErrorMessage = 'Nama peminjam minimal 2 karakter.';
+				return;
+			}
+		}
+		borrowerErrorMessage = '';
+	}
+
 	function validateTransferAccounts(): void {
 		if (transactionType === 'TRANSFER' && accountIdInput === toAccountIdInput) {
 			transferErrorMessage = 'Rekening asal dan tujuan tidak boleh sama.';
@@ -118,11 +165,24 @@
 		}
 	}
 
-	function handleTypeChange(newType: 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'DEBT_PAYMENT'): void {
+	function handleTypeChange(newType: ModalTransactionType): void {
 		transactionType = newType;
 		transferErrorMessage = '';
+		borrowerErrorMessage = '';
+		if (newType === 'DEBT_PAYMENT') {
+			debtRecordIdInput = debtOptions[0]?.value ?? '';
+		} else if (newType === 'RECEIVABLE_PAYMENT') {
+			debtRecordIdInput = receivableOptions[0]?.value ?? '';
+		} else if (newType === 'RECEIVABLE_DISBURSEMENT' && !editTransaction) {
+			debtRecordIdInput = '';
+		}
 		validateTransferAccounts();
 	}
+
+	const isMissingRequiredDebtSelection = $derived(
+		(transactionType === 'DEBT_PAYMENT' && debtOptions.length === 0) ||
+			(transactionType === 'RECEIVABLE_PAYMENT' && receivableOptions.length === 0)
+	);
 </script>
 
 <ModalDialog
@@ -139,7 +199,9 @@
 			disabled={isSubmitting ||
 				!!amountErrorMessage ||
 				!!descriptionErrorMessage ||
-				!!transferErrorMessage}
+				!!transferErrorMessage ||
+				!!borrowerErrorMessage ||
+				isMissingRequiredDebtSelection}
 			isLoading={isSubmitting}
 			loadingText="Menyimpan..."
 		>
@@ -149,14 +211,14 @@
 	{/snippet}
 
 	<div class="space-y-4">
-		<!-- Type Selector (4 Types: Pengeluaran, Pemasukan, Transfer, Bayar Utang) -->
+		<!-- Type Selector (6 Types: Pengeluaran, Pemasukan, Transfer, Bayar Utang, Beri Piutang, Terima Piutang) -->
 		<div
-			class="grid shrink-0 grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#17171C] p-1 sm:grid-cols-4"
+			class="grid shrink-0 grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#17171C] p-1 sm:grid-cols-3"
 		>
 			<button
 				type="button"
 				onclick={() => handleTypeChange('EXPENSE')}
-				class="flex items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all {transactionType ===
+				class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all {transactionType ===
 				'EXPENSE'
 					? 'border border-rose-500/30 bg-rose-500/20 text-rose-400 shadow-xs'
 					: 'text-[#8E8B96] hover:bg-white/5 hover:text-[#F2F0EA]'}"
@@ -168,7 +230,7 @@
 			<button
 				type="button"
 				onclick={() => handleTypeChange('INCOME')}
-				class="flex items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all {transactionType ===
+				class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all {transactionType ===
 				'INCOME'
 					? 'border border-emerald-500/30 bg-emerald-500/20 text-emerald-400 shadow-xs'
 					: 'text-[#8E8B96] hover:bg-white/5 hover:text-[#F2F0EA]'}"
@@ -180,7 +242,7 @@
 			<button
 				type="button"
 				onclick={() => handleTypeChange('TRANSFER')}
-				class="flex items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all {transactionType ===
+				class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all {transactionType ===
 				'TRANSFER'
 					? 'border border-[#C9A96A]/30 bg-[#C9A96A]/20 text-[#DFC18A] shadow-xs'
 					: 'text-[#8E8B96] hover:bg-white/5 hover:text-[#F2F0EA]'}"
@@ -192,13 +254,37 @@
 			<button
 				type="button"
 				onclick={() => handleTypeChange('DEBT_PAYMENT')}
-				class="flex items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all {transactionType ===
+				class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all {transactionType ===
 				'DEBT_PAYMENT'
 					? 'border border-amber-500/30 bg-amber-500/20 text-amber-400 shadow-xs'
 					: 'text-[#8E8B96] hover:bg-white/5 hover:text-[#F2F0EA]'}"
 			>
 				<Icon name="payments" size={15} />
 				<span class="whitespace-nowrap">Bayar Utang</span>
+			</button>
+
+			<button
+				type="button"
+				onclick={() => handleTypeChange('RECEIVABLE_DISBURSEMENT')}
+				class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all {transactionType ===
+				'RECEIVABLE_DISBURSEMENT'
+					? 'border border-sky-500/30 bg-sky-500/20 text-sky-400 shadow-xs'
+					: 'text-[#8E8B96] hover:bg-white/5 hover:text-[#F2F0EA]'}"
+			>
+				<Icon name="call_made" size={15} />
+				<span class="whitespace-nowrap">Beri Piutang</span>
+			</button>
+
+			<button
+				type="button"
+				onclick={() => handleTypeChange('RECEIVABLE_PAYMENT')}
+				class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all {transactionType ===
+				'RECEIVABLE_PAYMENT'
+					? 'border border-teal-500/30 bg-teal-500/20 text-teal-400 shadow-xs'
+					: 'text-[#8E8B96] hover:bg-white/5 hover:text-[#F2F0EA]'}"
+			>
+				<Icon name="call_received" size={15} />
+				<span class="whitespace-nowrap">Terima Piutang</span>
 			</button>
 		</div>
 
@@ -221,7 +307,10 @@
 						onclose();
 					} else if (result.type === 'failure') {
 						const failureData = result.data as { errorMessage?: string } | undefined;
-						toast.error(failureData?.errorMessage || 'Gagal menyimpan transaksi.', 'Transaksi Gagal');
+						toast.error(
+							failureData?.errorMessage || 'Gagal menyimpan transaksi.',
+							'Transaksi Gagal'
+						);
 					}
 				};
 			}}
@@ -230,6 +319,9 @@
 			<input type="hidden" name="type" value={transactionType} />
 			{#if editTransaction}
 				<input type="hidden" name="transactionId" value={editTransaction.id} />
+				{#if transactionType === 'RECEIVABLE_DISBURSEMENT' && editTransaction.debtRecordId}
+					<input type="hidden" name="debtRecordId" value={editTransaction.debtRecordId} />
+				{/if}
 			{/if}
 
 			<!-- Baris 1: Nominal & Tanggal Transaksi (Sejajar 1 Baris) -->
@@ -258,9 +350,8 @@
 				</FormField>
 			</div>
 
-			<!-- Baris 2: Dynamic Fields per Transaction Type (Sejajar 2 Kolom) -->
+			<!-- Baris 2: Dynamic Fields per Transaction Type -->
 			{#if transactionType === 'TRANSFER'}
-				<!-- Mode 1: TRANSFER (Rekening Asal -> Rekening Tujuan) -->
 				<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
 					<FormField label="Rekening Asal (Sumber)" htmlFor="quick-account-from" required={true}>
 						<Select
@@ -283,7 +374,6 @@
 					</FormField>
 				</div>
 			{:else if transactionType === 'DEBT_PAYMENT'}
-				<!-- Mode 2: DEBT PAYMENT (Rekening Pembayaran -> Catatan Utang / Pinjaman) -->
 				<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
 					<FormField label="Rekening Pembayaran" htmlFor="quick-account-debt" required={true}>
 						<Select
@@ -311,8 +401,91 @@
 						{/if}
 					</FormField>
 				</div>
+			{:else if transactionType === 'RECEIVABLE_DISBURSEMENT'}
+				<div class="space-y-3">
+					<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
+						<FormField
+							label="Rekening Sumber Dana"
+							htmlFor="quick-account-receivable-out"
+							required={true}
+						>
+							<Select
+								id="quick-account-receivable-out"
+								name="accountId"
+								bind:value={accountIdInput}
+								options={accountOptions}
+							/>
+						</FormField>
+
+						{#if !editTransaction?.debtRecordId}
+							<FormField
+								label="Nama Peminjam / Debitur"
+								htmlFor="quick-borrower-name"
+								required={true}
+							>
+								<Input
+									id="quick-borrower-name"
+									name="borrowerName"
+									type="text"
+									placeholder="mis. Budi Santoso, Rina"
+									bind:value={borrowerNameInput}
+									required={true}
+									errorMessage={borrowerErrorMessage}
+									oninput={validateBorrowerRealtime}
+									onblur={validateBorrowerRealtime}
+								/>
+							</FormField>
+						{:else}
+							<FormField label="Tanggal Jatuh Tempo Baru (Opsional)" htmlFor="quick-due-date-edit">
+								<Input
+									id="quick-due-date-edit"
+									name="dueDate"
+									type="date"
+									bind:value={dueDateInput}
+								/>
+							</FormField>
+						{/if}
+					</div>
+
+					{#if !editTransaction?.debtRecordId}
+						<FormField label="Tanggal Jatuh Tempo (Opsional)" htmlFor="quick-due-date">
+							<Input id="quick-due-date" name="dueDate" type="date" bind:value={dueDateInput} />
+						</FormField>
+					{/if}
+				</div>
+			{:else if transactionType === 'RECEIVABLE_PAYMENT'}
+				<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
+					<FormField
+						label="Rekening Penerima Dana"
+						htmlFor="quick-account-receivable-in"
+						required={true}
+					>
+						<Select
+							id="quick-account-receivable-in"
+							name="accountId"
+							bind:value={accountIdInput}
+							options={accountOptions}
+						/>
+					</FormField>
+
+					<FormField label="Catatan Piutang" htmlFor="quick-receivable-record" required={true}>
+						{#if receivableOptions.length > 0}
+							<Select
+								id="quick-receivable-record"
+								name="debtRecordId"
+								bind:value={debtRecordIdInput}
+								options={receivableOptions}
+							/>
+						{:else}
+							<div
+								class="flex h-10 items-center rounded-xl border border-white/10 bg-white/5 px-3.5 text-xs text-[#8E8B96]"
+							>
+								Tidak ada piutang aktif yang belum tertagih.
+							</div>
+						{/if}
+					</FormField>
+				</div>
 			{:else if transactionType === 'INCOME'}
-				<!-- Mode 3: INCOME (Rekening Penerima -> Kategori Pemasukan) -->
 				<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
 					<FormField label="Rekening Penerima" htmlFor="quick-account-income" required={true}>
 						<Select
@@ -333,7 +506,6 @@
 					</FormField>
 				</div>
 			{:else}
-				<!-- Mode 4: EXPENSE (Rekening Sumber -> Kategori Pengeluaran) -->
 				<div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-4">
 					<FormField label="Rekening Sumber" htmlFor="quick-account-expense" required={true}>
 						<Select
@@ -365,9 +537,13 @@
 						? 'mis. Gaji Bulanan, Fee Freelance, Dividen'
 						: transactionType === 'DEBT_PAYMENT'
 							? 'mis. Cicilan ke-6 Laptop, Pelunasan kas'
-							: transactionType === 'TRANSFER'
-								? 'mis. Top-up e-wallet, Pindah ke tabungan darurat'
-								: 'mis. Makan siang, Bensin, Kost bulanan'}
+							: transactionType === 'RECEIVABLE_DISBURSEMENT'
+								? 'mis. Pinjaman modal Budi, Talangan tiket dinas'
+								: transactionType === 'RECEIVABLE_PAYMENT'
+									? 'mis. Pelunasan piutang Budi via transfer'
+									: transactionType === 'TRANSFER'
+										? 'mis. Top-up e-wallet, Pindah ke tabungan darurat'
+										: 'mis. Makan siang, Bensin, Kost bulanan'}
 					bind:value={descriptionInput}
 					required={true}
 					errorMessage={descriptionErrorMessage}

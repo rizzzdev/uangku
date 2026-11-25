@@ -93,7 +93,9 @@
 		{ value: 'INCOME', label: 'Pemasukan' },
 		{ value: 'EXPENSE', label: 'Pengeluaran' },
 		{ value: 'TRANSFER', label: 'Transfer Saldo' },
-		{ value: 'DEBT_PAYMENT', label: 'Cicilan Utang' }
+		{ value: 'DEBT_PAYMENT', label: 'Cicilan Utang' },
+		{ value: 'RECEIVABLE_DISBURSEMENT', label: 'Beri Piutang' },
+		{ value: 'RECEIVABLE_PAYMENT', label: 'Terima Piutang' }
 	];
 
 	const categoryFilterOptions = $derived([
@@ -239,7 +241,17 @@
 			flowType: categoryItem.flowType
 		}))}
 		debtOptions={data.debtRecords
-			.filter((debtRecordItem) => debtRecordItem.status !== 'PAID')
+			.filter(
+				(debtRecordItem) => debtRecordItem.type !== 'RECEIVABLE' && debtRecordItem.status !== 'PAID'
+			)
+			.map((debtRecordItem) => ({
+				value: debtRecordItem.id,
+				label: `${debtRecordItem.creditorName} (Sisa: Rp ${debtRecordItem.remainingAmount.toLocaleString('id-ID')})`
+			}))}
+		receivableOptions={data.debtRecords
+			.filter(
+				(debtRecordItem) => debtRecordItem.type === 'RECEIVABLE' && debtRecordItem.status !== 'PAID'
+			)
 			.map((debtRecordItem) => ({
 				value: debtRecordItem.id,
 				label: `${debtRecordItem.creditorName} (Sisa: Rp ${debtRecordItem.remainingAmount.toLocaleString('id-ID')})`

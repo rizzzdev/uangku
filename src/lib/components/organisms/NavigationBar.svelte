@@ -29,7 +29,7 @@
 		{ href: '/transactions', label: 'Transaksi', icon: 'receipt_long' },
 		{ href: '/accounts', label: 'Rekening', icon: 'account_balance_wallet' },
 		{ href: '/budgets', label: 'Budget', icon: 'pie_chart' },
-		{ href: '/debts', label: 'Utang', icon: 'account_balance' },
+		{ href: '/debts', label: 'Utang & Piutang', icon: 'account_balance' },
 		{ href: '/reports', label: 'Rekap & Laporan', icon: 'summarize' }
 	];
 </script>

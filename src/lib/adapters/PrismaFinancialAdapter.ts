@@ -1,4 +1,4 @@
-import { prisma } from '#lib/db';
+import { prisma, type Prisma } from '#lib/db';
 import { getCurrentUserId } from '#lib/server/context';
 import { CacheManager } from '#lib/server/cache';
 import { getCurrentPeriodKey } from '#lib/utils/date';
@@ -10,6 +10,8 @@ import type {
 	BudgetAllocationEntity,
 	TransactionEntity,
 	DebtRecordEntity,
+	DebtTypeEnum,
+	TransactionTypeEnum,
 	DashboardMetricsSummary,
 	CreateAccountDTO,
 	UpdateAccountDTO,
@@ -938,7 +940,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			deletedAt: null;
 			createdBy: string;
 			transactionDate?: { gte: Date; lte: Date };
-			type?: 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'DEBT_PAYMENT';
+			type?: TransactionTypeEnum;
 			categoryId?: string;
 			OR?: Array<{ accountId: string } | { toAccountId: string }>;
 			description?: { contains: string; mode: 'insensitive' };
@@ -959,7 +961,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			filterCriteria.type === 'INCOME' ||
 			filterCriteria.type === 'EXPENSE' ||
 			filterCriteria.type === 'TRANSFER' ||
-			filterCriteria.type === 'DEBT_PAYMENT'
+			filterCriteria.type === 'DEBT_PAYMENT' ||
+			filterCriteria.type === 'RECEIVABLE_DISBURSEMENT' ||
+			filterCriteria.type === 'RECEIVABLE_PAYMENT'
 		) {
 			whereConditions.type = filterCriteria.type;
 		}
@@ -1049,13 +1053,324 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		};
 	}
 
+	private resolveDebtStatus(
+		principalAmount: number,
+		remainingAmount: number
+	): 'UNPAID' | 'PARTIAL' | 'PAID' {
+		if (remainingAmount <= 0) return 'PAID';
+		if (remainingAmount < principalAmount) return 'PARTIAL';
+		return 'UNPAID';
+	}
+
+	private async applyTransactionEffects(
+		transactionClient: Prisma.TransactionClient,
+		currentUserId: string,
+		transactionData: CreateTransactionDTO
+	): Promise<string | null> {
+		let resolvedDebtRecordId = transactionData.debtRecordId || null;
+
+		if (transactionData.type === 'EXPENSE') {
+			await transactionClient.account.update({
+				where: { id: transactionData.accountId },
+				data: { balance: { decrement: transactionData.amount } }
+			});
+		} else if (transactionData.type === 'DEBT_PAYMENT') {
+			if (!resolvedDebtRecordId) {
+				throw new Error('Catatan utang wajib dipilih untuk pembayaran utang.');
+			}
+
+			const debtRecord = await transactionClient.debtRecord.findFirst({
+				where: {
+					id: resolvedDebtRecordId,
+					deletedAt: null,
+					createdBy: currentUserId
+				}
+			});
+
+			if (!debtRecord || debtRecord.type !== 'PAYABLE') {
+				throw new Error('Catatan utang yang dipilih tidak ditemukan.');
+			}
+
+			const currentRemaining = Number(debtRecord.remainingAmount);
+			if (transactionData.amount > currentRemaining) {
+				throw new Error(
+					`Nominal pembayaran tidak boleh melebihi sisa utang (Rp ${currentRemaining.toLocaleString('id-ID')}).`
+				);
+			}
+
+			await transactionClient.account.update({
+				where: { id: transactionData.accountId },
+				data: { balance: { decrement: transactionData.amount } }
+			});
+
+			const calculatedRemainingAmount = Math.max(0, currentRemaining - transactionData.amount);
+			await transactionClient.debtRecord.update({
+				where: { id: resolvedDebtRecordId },
+				data: {
+					remainingAmount: calculatedRemainingAmount,
+					status: this.resolveDebtStatus(
+						Number(debtRecord.principalAmount),
+						calculatedRemainingAmount
+					)
+				}
+			});
+		} else if (transactionData.type === 'RECEIVABLE_DISBURSEMENT') {
+			await transactionClient.account.update({
+				where: { id: transactionData.accountId },
+				data: { balance: { decrement: transactionData.amount } }
+			});
+
+			if (resolvedDebtRecordId) {
+				const existingReceivable = await transactionClient.debtRecord.findFirst({
+					where: {
+						id: resolvedDebtRecordId,
+						deletedAt: null,
+						createdBy: currentUserId
+					}
+				});
+				if (!existingReceivable || existingReceivable.type !== 'RECEIVABLE') {
+					throw new Error('Catatan piutang yang dipilih tidak ditemukan.');
+				}
+			} else {
+				const borrowerName = transactionData.borrowerName?.trim();
+				if (!borrowerName || borrowerName.length < 2) {
+					throw new Error('Nama peminjam minimal 2 karakter.');
+				}
+
+				const createdReceivable = await transactionClient.debtRecord.create({
+					data: {
+						type: 'RECEIVABLE',
+						creditorName: borrowerName,
+						principalAmount: transactionData.amount,
+						remainingAmount: transactionData.amount,
+						dueDate: transactionData.dueDate ? new Date(transactionData.dueDate) : null,
+						status: 'UNPAID',
+						notes: transactionData.description,
+						createdBy: currentUserId
+					}
+				});
+				resolvedDebtRecordId = createdReceivable.id;
+			}
+		} else if (transactionData.type === 'RECEIVABLE_PAYMENT') {
+			if (!resolvedDebtRecordId) {
+				throw new Error('Catatan piutang wajib dipilih untuk penerimaan piutang.');
+			}
+
+			const receivableRecord = await transactionClient.debtRecord.findFirst({
+				where: {
+					id: resolvedDebtRecordId,
+					deletedAt: null,
+					createdBy: currentUserId
+				}
+			});
+
+			if (!receivableRecord || receivableRecord.type !== 'RECEIVABLE') {
+				throw new Error('Catatan piutang yang dipilih tidak ditemukan.');
+			}
+
+			const currentRemaining = Number(receivableRecord.remainingAmount);
+			if (transactionData.amount > currentRemaining) {
+				throw new Error(
+					`Nominal penerimaan tidak boleh melebihi sisa piutang (Rp ${currentRemaining.toLocaleString('id-ID')}).`
+				);
+			}
+
+			await transactionClient.account.update({
+				where: { id: transactionData.accountId },
+				data: { balance: { increment: transactionData.amount } }
+			});
+
+			const calculatedRemainingAmount = Math.max(0, currentRemaining - transactionData.amount);
+			await transactionClient.debtRecord.update({
+				where: { id: resolvedDebtRecordId },
+				data: {
+					remainingAmount: calculatedRemainingAmount,
+					status: this.resolveDebtStatus(
+						Number(receivableRecord.principalAmount),
+						calculatedRemainingAmount
+					)
+				}
+			});
+		} else if (transactionData.type === 'INCOME') {
+			await transactionClient.account.update({
+				where: { id: transactionData.accountId },
+				data: { balance: { increment: transactionData.amount } }
+			});
+		} else if (transactionData.type === 'TRANSFER') {
+			if (!transactionData.toAccountId) {
+				throw new Error('Rekening tujuan transfer wajib diisi.');
+			}
+			if (transactionData.toAccountId === transactionData.accountId) {
+				throw new Error('Rekening asal dan tujuan tidak boleh sama.');
+			}
+
+			const targetAccount = await transactionClient.account.findFirst({
+				where: {
+					id: transactionData.toAccountId,
+					deletedAt: null,
+					createdBy: currentUserId
+				}
+			});
+
+			if (!targetAccount) {
+				throw new Error(`Rekening tujuan ${transactionData.toAccountId} tidak ditemukan.`);
+			}
+
+			await transactionClient.account.update({
+				where: { id: transactionData.accountId },
+				data: { balance: { decrement: transactionData.amount } }
+			});
+
+			await transactionClient.account.update({
+				where: { id: transactionData.toAccountId },
+				data: { balance: { increment: transactionData.amount } }
+			});
+		}
+
+		return resolvedDebtRecordId;
+	}
+
+	private async rollbackTransactionEffects(
+		transactionClient: Prisma.TransactionClient,
+		currentUserId: string,
+		existingTransaction: {
+			id: string;
+			type: TransactionTypeEnum;
+			amount: Prisma.Decimal | number;
+			accountId: string;
+			toAccountId: string | null;
+			debtRecordId: string | null;
+		},
+		options: { preserveLinkedReceivable?: boolean } = {}
+	): Promise<void> {
+		const previousAmount = Number(existingTransaction.amount);
+
+		if (existingTransaction.type === 'EXPENSE' || existingTransaction.type === 'DEBT_PAYMENT') {
+			await transactionClient.account.update({
+				where: { id: existingTransaction.accountId },
+				data: { balance: { increment: previousAmount } }
+			});
+
+			if (existingTransaction.type === 'DEBT_PAYMENT' && existingTransaction.debtRecordId) {
+				const associatedDebt = await transactionClient.debtRecord.findFirst({
+					where: {
+						id: existingTransaction.debtRecordId,
+						deletedAt: null,
+						createdBy: currentUserId
+					}
+				});
+
+				if (associatedDebt) {
+					const principal = Number(associatedDebt.principalAmount);
+					const restoredRemaining = Math.min(
+						principal,
+						Number(associatedDebt.remainingAmount) + previousAmount
+					);
+					await transactionClient.debtRecord.update({
+						where: { id: existingTransaction.debtRecordId },
+						data: {
+							remainingAmount: restoredRemaining,
+							status: this.resolveDebtStatus(principal, restoredRemaining)
+						}
+					});
+				}
+			}
+		} else if (existingTransaction.type === 'RECEIVABLE_PAYMENT') {
+			await transactionClient.account.update({
+				where: { id: existingTransaction.accountId },
+				data: { balance: { decrement: previousAmount } }
+			});
+
+			if (existingTransaction.debtRecordId) {
+				const associatedReceivable = await transactionClient.debtRecord.findFirst({
+					where: {
+						id: existingTransaction.debtRecordId,
+						deletedAt: null,
+						createdBy: currentUserId
+					}
+				});
+
+				if (associatedReceivable) {
+					const principal = Number(associatedReceivable.principalAmount);
+					const restoredRemaining = Math.min(
+						principal,
+						Number(associatedReceivable.remainingAmount) + previousAmount
+					);
+					await transactionClient.debtRecord.update({
+						where: { id: existingTransaction.debtRecordId },
+						data: {
+							remainingAmount: restoredRemaining,
+							status: this.resolveDebtStatus(principal, restoredRemaining)
+						}
+					});
+				}
+			}
+		} else if (existingTransaction.type === 'RECEIVABLE_DISBURSEMENT') {
+			await transactionClient.account.update({
+				where: { id: existingTransaction.accountId },
+				data: { balance: { increment: previousAmount } }
+			});
+
+			if (!options.preserveLinkedReceivable && existingTransaction.debtRecordId) {
+				const associatedReceivable = await transactionClient.debtRecord.findFirst({
+					where: {
+						id: existingTransaction.debtRecordId,
+						deletedAt: null,
+						createdBy: currentUserId
+					}
+				});
+
+				if (associatedReceivable) {
+					const paymentCount = await transactionClient.transaction.count({
+						where: {
+							debtRecordId: associatedReceivable.id,
+							id: { not: existingTransaction.id },
+							deletedAt: null,
+							createdBy: currentUserId
+						}
+					});
+
+					if (
+						paymentCount > 0 ||
+						Number(associatedReceivable.remainingAmount) <
+							Number(associatedReceivable.principalAmount)
+					) {
+						throw new Error(
+							'Transaksi pemberian piutang tidak dapat diubah atau dihapus karena sudah ada penerimaan pembayaran pada piutang terkait.'
+						);
+					}
+
+					await transactionClient.debtRecord.update({
+						where: { id: associatedReceivable.id },
+						data: { deletedAt: new Date() }
+					});
+				}
+			}
+		} else if (existingTransaction.type === 'INCOME') {
+			await transactionClient.account.update({
+				where: { id: existingTransaction.accountId },
+				data: { balance: { decrement: previousAmount } }
+			});
+		} else if (existingTransaction.type === 'TRANSFER' && existingTransaction.toAccountId) {
+			await transactionClient.account.update({
+				where: { id: existingTransaction.accountId },
+				data: { balance: { increment: previousAmount } }
+			});
+
+			await transactionClient.account.update({
+				where: { id: existingTransaction.toAccountId },
+				data: { balance: { decrement: previousAmount } }
+			});
+		}
+	}
+
 	async createTransaction(
 		transactionData: CreateTransactionDTO,
 		receiptPath?: string | null
 	): Promise<TransactionEntity> {
 		const currentUserId = await this.getResolvedUserId();
 
-		return await prisma.$transaction(async (transactionClient) => {
+		const createdTransaction = await prisma.$transaction(async (transactionClient) => {
 			const sourceAccount = await transactionClient.account.findFirst({
 				where: {
 					id: transactionData.accountId,
@@ -1068,84 +1383,18 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				throw new Error(`Rekening dengan ID ${transactionData.accountId} tidak ditemukan.`);
 			}
 
-			if (transactionData.type === 'EXPENSE' || transactionData.type === 'DEBT_PAYMENT') {
-				await transactionClient.account.update({
-					where: { id: transactionData.accountId },
-					data: {
-						balance: { decrement: transactionData.amount }
-					}
-				});
-
-				if (transactionData.type === 'DEBT_PAYMENT' && transactionData.debtRecordId) {
-					const debtRecord = await transactionClient.debtRecord.findFirst({
-						where: {
-							id: transactionData.debtRecordId,
-							deletedAt: null,
-							createdBy: currentUserId
-						}
-					});
-
-					if (debtRecord) {
-						const calculatedRemainingAmount = Math.max(
-							0,
-							Number(debtRecord.remainingAmount) - transactionData.amount
-						);
-						const calculatedStatus = calculatedRemainingAmount <= 0 ? 'PAID' : 'PARTIAL';
-
-						await transactionClient.debtRecord.update({
-							where: { id: transactionData.debtRecordId },
-							data: {
-								remainingAmount: calculatedRemainingAmount,
-								status: calculatedStatus
-							}
-						});
-					}
-				}
-			} else if (transactionData.type === 'INCOME') {
-				await transactionClient.account.update({
-					where: { id: transactionData.accountId },
-					data: {
-						balance: { increment: transactionData.amount }
-					}
-				});
-			} else if (transactionData.type === 'TRANSFER') {
-				if (!transactionData.toAccountId) {
-					throw new Error('Rekening tujuan transfer wajib diisi.');
-				}
-
-				const targetAccount = await transactionClient.account.findFirst({
-					where: {
-						id: transactionData.toAccountId,
-						deletedAt: null,
-						createdBy: currentUserId
-					}
-				});
-
-				if (!targetAccount) {
-					throw new Error(`Rekening tujuan ${transactionData.toAccountId} tidak ditemukan.`);
-				}
-
-				await transactionClient.account.update({
-					where: { id: transactionData.accountId },
-					data: {
-						balance: { decrement: transactionData.amount }
-					}
-				});
-
-				await transactionClient.account.update({
-					where: { id: transactionData.toAccountId },
-					data: {
-						balance: { increment: transactionData.amount }
-					}
-				});
-			}
+			const resolvedDebtRecordId = await this.applyTransactionEffects(
+				transactionClient,
+				currentUserId,
+				transactionData
+			);
 
 			const createdTransactionRecord = await transactionClient.transaction.create({
 				data: {
 					accountId: transactionData.accountId,
 					toAccountId: transactionData.toAccountId || null,
 					categoryId: transactionData.categoryId || null,
-					debtRecordId: transactionData.debtRecordId || null,
+					debtRecordId: resolvedDebtRecordId,
 					type: transactionData.type,
 					amount: transactionData.amount,
 					transactionDate: new Date(transactionData.transactionDate),
@@ -1197,6 +1446,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				updatedAt: createdTransactionRecord.updatedAt
 			};
 		});
+
+		await CacheManager.invalidateUserDashboardCache(currentUserId);
+		return createdTransaction;
 	}
 
 	async updateTransaction(
@@ -1206,7 +1458,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 	): Promise<TransactionEntity> {
 		const currentUserId = await this.getResolvedUserId();
 
-		return await prisma.$transaction(async (transactionClient) => {
+		const updatedTransaction = await prisma.$transaction(async (transactionClient) => {
 			const existingTransaction = await transactionClient.transaction.findFirst({
 				where: {
 					id: transactionId,
@@ -1219,67 +1471,15 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				throw new Error(`Transaksi dengan ID ${transactionId} tidak ditemukan.`);
 			}
 
+			const isUpdatingSameReceivableDisbursement =
+				existingTransaction.type === 'RECEIVABLE_DISBURSEMENT' &&
+				transactionData.type === 'RECEIVABLE_DISBURSEMENT' &&
+				Boolean(existingTransaction.debtRecordId);
+
 			// 1. Rollback previous financial side effects
-			const previousAmount = Number(existingTransaction.amount);
-
-			if (existingTransaction.type === 'EXPENSE' || existingTransaction.type === 'DEBT_PAYMENT') {
-				await transactionClient.account.update({
-					where: { id: existingTransaction.accountId },
-					data: {
-						balance: { increment: previousAmount }
-					}
-				});
-
-				if (existingTransaction.type === 'DEBT_PAYMENT' && existingTransaction.debtRecordId) {
-					const associatedDebt = await transactionClient.debtRecord.findFirst({
-						where: {
-							id: existingTransaction.debtRecordId,
-							deletedAt: null,
-							createdBy: currentUserId
-						}
-					});
-
-					if (associatedDebt) {
-						const restoredRemainingAmount = Math.min(
-							Number(associatedDebt.principalAmount),
-							Number(associatedDebt.remainingAmount) + previousAmount
-						);
-						const restoredStatus =
-							restoredRemainingAmount >= Number(associatedDebt.principalAmount)
-								? 'UNPAID'
-								: 'PARTIAL';
-
-						await transactionClient.debtRecord.update({
-							where: { id: existingTransaction.debtRecordId },
-							data: {
-								remainingAmount: restoredRemainingAmount,
-								status: restoredStatus
-							}
-						});
-					}
-				}
-			} else if (existingTransaction.type === 'INCOME') {
-				await transactionClient.account.update({
-					where: { id: existingTransaction.accountId },
-					data: {
-						balance: { decrement: previousAmount }
-					}
-				});
-			} else if (existingTransaction.type === 'TRANSFER' && existingTransaction.toAccountId) {
-				await transactionClient.account.update({
-					where: { id: existingTransaction.accountId },
-					data: {
-						balance: { increment: previousAmount }
-					}
-				});
-
-				await transactionClient.account.update({
-					where: { id: existingTransaction.toAccountId },
-					data: {
-						balance: { decrement: previousAmount }
-					}
-				});
-			}
+			await this.rollbackTransactionEffects(transactionClient, currentUserId, existingTransaction, {
+				preserveLinkedReceivable: isUpdatingSameReceivableDisbursement
+			});
 
 			// 2. Apply new transaction side effects
 			const sourceAccount = await transactionClient.account.findFirst({
@@ -1294,76 +1494,57 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				throw new Error(`Rekening dengan ID ${transactionData.accountId} tidak ditemukan.`);
 			}
 
-			if (transactionData.type === 'EXPENSE' || transactionData.type === 'DEBT_PAYMENT') {
-				await transactionClient.account.update({
-					where: { id: transactionData.accountId },
-					data: {
-						balance: { decrement: transactionData.amount }
-					}
-				});
-
-				if (transactionData.type === 'DEBT_PAYMENT' && transactionData.debtRecordId) {
-					const targetDebtRecord = await transactionClient.debtRecord.findFirst({
-						where: {
-							id: transactionData.debtRecordId,
-							deletedAt: null,
-							createdBy: currentUserId
-						}
-					});
-
-					if (targetDebtRecord) {
-						const calculatedRemainingAmount = Math.max(
-							0,
-							Number(targetDebtRecord.remainingAmount) - transactionData.amount
-						);
-						const calculatedStatus = calculatedRemainingAmount <= 0 ? 'PAID' : 'PARTIAL';
-
-						await transactionClient.debtRecord.update({
-							where: { id: transactionData.debtRecordId },
-							data: {
-								remainingAmount: calculatedRemainingAmount,
-								status: calculatedStatus
-							}
-						});
-					}
-				}
-			} else if (transactionData.type === 'INCOME') {
-				await transactionClient.account.update({
-					where: { id: transactionData.accountId },
-					data: {
-						balance: { increment: transactionData.amount }
-					}
-				});
-			} else if (transactionData.type === 'TRANSFER') {
-				if (!transactionData.toAccountId) {
-					throw new Error('Rekening tujuan transfer wajib diisi.');
-				}
-
-				const destinationAccount = await transactionClient.account.findFirst({
+			let resolvedDebtRecordId: string | null;
+			if (isUpdatingSameReceivableDisbursement && existingTransaction.debtRecordId) {
+				const linkedReceivable = await transactionClient.debtRecord.findFirst({
 					where: {
-						id: transactionData.toAccountId,
+						id: existingTransaction.debtRecordId,
 						deletedAt: null,
 						createdBy: currentUserId
 					}
 				});
 
-				if (!destinationAccount) {
-					throw new Error(`Rekening tujuan ${transactionData.toAccountId} tidak ditemukan.`);
+				if (linkedReceivable) {
+					const collectedAmount = Math.max(
+						0,
+						Number(linkedReceivable.principalAmount) - Number(linkedReceivable.remainingAmount)
+					);
+					if (transactionData.amount < collectedAmount) {
+						throw new Error(
+							`Nominal piutang tidak boleh lebih kecil dari total yang sudah tertagih (Rp ${collectedAmount.toLocaleString('id-ID')}).`
+						);
+					}
+
+					const updatedRemaining = transactionData.amount - collectedAmount;
+					await transactionClient.debtRecord.update({
+						where: { id: linkedReceivable.id },
+						data: {
+							...(transactionData.borrowerName?.trim()
+								? { creditorName: transactionData.borrowerName.trim() }
+								: {}),
+							...(transactionData.dueDate !== undefined
+								? {
+										dueDate: transactionData.dueDate ? new Date(transactionData.dueDate) : null
+									}
+								: {}),
+							principalAmount: transactionData.amount,
+							remainingAmount: updatedRemaining,
+							status: this.resolveDebtStatus(transactionData.amount, updatedRemaining)
+						}
+					});
 				}
 
 				await transactionClient.account.update({
 					where: { id: transactionData.accountId },
-					data: {
-						balance: { decrement: transactionData.amount }
-					}
+					data: { balance: { decrement: transactionData.amount } }
 				});
-
-				await transactionClient.account.update({
-					where: { id: transactionData.toAccountId },
-					data: {
-						balance: { increment: transactionData.amount }
-					}
-				});
+				resolvedDebtRecordId = existingTransaction.debtRecordId;
+			} else {
+				resolvedDebtRecordId = await this.applyTransactionEffects(
+					transactionClient,
+					currentUserId,
+					transactionData
+				);
 			}
 
 			// 3. Update the record
@@ -1376,7 +1557,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 					accountId: transactionData.accountId,
 					toAccountId: transactionData.toAccountId || null,
 					categoryId: transactionData.categoryId || null,
-					debtRecordId: transactionData.debtRecordId || null,
+					debtRecordId: resolvedDebtRecordId,
 					type: transactionData.type,
 					amount: transactionData.amount,
 					transactionDate: new Date(transactionData.transactionDate),
@@ -1428,6 +1609,9 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				updatedAt: updatedTransactionRecord.updatedAt
 			};
 		});
+
+		await CacheManager.invalidateUserDashboardCache(currentUserId);
+		return updatedTransaction;
 	}
 
 	async deleteTransaction(transactionId: string): Promise<void> {
@@ -1446,86 +1630,33 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 				return;
 			}
 
-			const transactionAmount = Number(targetTransaction.amount);
-
-			if (targetTransaction.type === 'EXPENSE' || targetTransaction.type === 'DEBT_PAYMENT') {
-				await transactionClient.account.update({
-					where: { id: targetTransaction.accountId },
-					data: {
-						balance: { increment: transactionAmount }
-					}
-				});
-
-				if (targetTransaction.type === 'DEBT_PAYMENT' && targetTransaction.debtRecordId) {
-					const debtRecord = await transactionClient.debtRecord.findFirst({
-						where: {
-							id: targetTransaction.debtRecordId,
-							deletedAt: null,
-							createdBy: currentUserId
-						}
-					});
-
-					if (debtRecord) {
-						const restoredRemaining = Math.min(
-							Number(debtRecord.principalAmount),
-							Number(debtRecord.remainingAmount) + transactionAmount
-						);
-						const restoredStatus =
-							restoredRemaining >= Number(debtRecord.principalAmount) ? 'UNPAID' : 'PARTIAL';
-
-						await transactionClient.debtRecord.update({
-							where: { id: targetTransaction.debtRecordId },
-							data: {
-								remainingAmount: restoredRemaining,
-								status: restoredStatus
-							}
-						});
-					}
-				}
-			} else if (targetTransaction.type === 'INCOME') {
-				await transactionClient.account.update({
-					where: { id: targetTransaction.accountId },
-					data: {
-						balance: { decrement: transactionAmount }
-					}
-				});
-			} else if (targetTransaction.type === 'TRANSFER' && targetTransaction.toAccountId) {
-				await transactionClient.account.update({
-					where: { id: targetTransaction.accountId },
-					data: {
-						balance: { increment: transactionAmount }
-					}
-				});
-
-				await transactionClient.account.update({
-					where: { id: targetTransaction.toAccountId },
-					data: {
-						balance: { decrement: transactionAmount }
-					}
-				});
-			}
+			await this.rollbackTransactionEffects(transactionClient, currentUserId, targetTransaction);
 
 			await transactionClient.transaction.update({
 				where: { id: transactionId },
 				data: { deletedAt: new Date() }
 			});
 		});
+
+		await CacheManager.invalidateUserDashboardCache(currentUserId);
 	}
 
-	// Debts
-	async listDebtRecords(): Promise<DebtRecordEntity[]> {
+	// Debts & Receivables
+	async listDebtRecords(type?: DebtTypeEnum): Promise<DebtRecordEntity[]> {
 		const currentUserId = await this.getResolvedUserId();
 
 		const debtRecords = await prisma.debtRecord.findMany({
 			where: {
 				deletedAt: null,
-				createdBy: currentUserId
+				createdBy: currentUserId,
+				...(type ? { type } : {})
 			},
 			orderBy: { createdAt: 'desc' }
 		});
 
 		return debtRecords.map((debtRecord) => ({
 			id: debtRecord.id,
+			type: debtRecord.type,
 			creditorName: debtRecord.creditorName,
 			principalAmount: Number(debtRecord.principalAmount),
 			remainingAmount: Number(debtRecord.remainingAmount),
@@ -1554,6 +1685,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 
 		return {
 			id: foundDebt.id,
+			type: foundDebt.type,
 			creditorName: foundDebt.creditorName,
 			principalAmount: Number(foundDebt.principalAmount),
 			remainingAmount: Number(foundDebt.remainingAmount),
@@ -1565,39 +1697,86 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		};
 	}
 
-	async createDebtRecord(debtCreationData: CreateDebtRecordDTO): Promise<DebtRecordEntity> {
+	async createDebtRecord(
+		debtCreationData: CreateDebtRecordDTO,
+		receiptPath?: string | null
+	): Promise<DebtRecordEntity> {
 		const currentUserId = await this.getResolvedUserId();
+		const resolvedType: DebtTypeEnum = debtCreationData.type || 'PAYABLE';
 
-		const determinedStatus =
-			debtCreationData.remainingAmount <= 0
-				? 'PAID'
-				: debtCreationData.remainingAmount < debtCreationData.principalAmount
-					? 'PARTIAL'
-					: 'UNPAID';
+		const determinedStatus = this.resolveDebtStatus(
+			debtCreationData.principalAmount,
+			debtCreationData.remainingAmount
+		);
 
-		const createdDebtRecord = await prisma.debtRecord.create({
-			data: {
-				creditorName: debtCreationData.creditorName,
-				principalAmount: debtCreationData.principalAmount,
-				remainingAmount: debtCreationData.remainingAmount,
-				dueDate: debtCreationData.dueDate ? new Date(debtCreationData.dueDate) : null,
-				status: determinedStatus,
-				notes: debtCreationData.notes || null,
-				createdBy: currentUserId
+		const createdRecord = await prisma.$transaction(async (transactionClient) => {
+			const createdDebtRecord = await transactionClient.debtRecord.create({
+				data: {
+					type: resolvedType,
+					creditorName: debtCreationData.creditorName,
+					principalAmount: debtCreationData.principalAmount,
+					remainingAmount: debtCreationData.remainingAmount,
+					dueDate: debtCreationData.dueDate ? new Date(debtCreationData.dueDate) : null,
+					status: determinedStatus,
+					notes: debtCreationData.notes || null,
+					createdBy: currentUserId
+				}
+			});
+
+			if (
+				resolvedType === 'RECEIVABLE' &&
+				debtCreationData.recordAsTransaction &&
+				debtCreationData.accountId
+			) {
+				const sourceAccount = await transactionClient.account.findFirst({
+					where: {
+						id: debtCreationData.accountId,
+						deletedAt: null,
+						createdBy: currentUserId
+					}
+				});
+
+				if (!sourceAccount) {
+					throw new Error(`Rekening dengan ID ${debtCreationData.accountId} tidak ditemukan.`);
+				}
+
+				await transactionClient.account.update({
+					where: { id: sourceAccount.id },
+					data: { balance: { decrement: debtCreationData.principalAmount } }
+				});
+
+				await transactionClient.transaction.create({
+					data: {
+						accountId: sourceAccount.id,
+						debtRecordId: createdDebtRecord.id,
+						type: 'RECEIVABLE_DISBURSEMENT',
+						amount: debtCreationData.principalAmount,
+						transactionDate: new Date(
+							debtCreationData.transactionDate || new Date().toISOString().slice(0, 10)
+						),
+						description: `Pemberian piutang kepada ${debtCreationData.creditorName}${debtCreationData.notes ? ` (${debtCreationData.notes})` : ''}`,
+						receiptPath: receiptPath || null,
+						createdBy: currentUserId
+					}
+				});
 			}
+
+			return {
+				id: createdDebtRecord.id,
+				type: createdDebtRecord.type,
+				creditorName: createdDebtRecord.creditorName,
+				principalAmount: Number(createdDebtRecord.principalAmount),
+				remainingAmount: Number(createdDebtRecord.remainingAmount),
+				dueDate: createdDebtRecord.dueDate,
+				status: createdDebtRecord.status,
+				notes: createdDebtRecord.notes,
+				createdAt: createdDebtRecord.createdAt,
+				updatedAt: createdDebtRecord.updatedAt
+			};
 		});
 
-		return {
-			id: createdDebtRecord.id,
-			creditorName: createdDebtRecord.creditorName,
-			principalAmount: Number(createdDebtRecord.principalAmount),
-			remainingAmount: Number(createdDebtRecord.remainingAmount),
-			dueDate: createdDebtRecord.dueDate,
-			status: createdDebtRecord.status,
-			notes: createdDebtRecord.notes,
-			createdAt: createdDebtRecord.createdAt,
-			updatedAt: createdDebtRecord.updatedAt
-		};
+		await CacheManager.invalidateUserDashboardCache(currentUserId);
+		return createdRecord;
 	}
 
 	async updateDebtRecord(debtUpdateData: UpdateDebtRecordDTO): Promise<DebtRecordEntity> {
@@ -1612,15 +1791,13 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		});
 
 		if (!targetDebt) {
-			throw new Error(`Catatan utang dengan ID ${debtUpdateData.id} tidak ditemukan.`);
+			throw new Error(`Catatan utang/piutang dengan ID ${debtUpdateData.id} tidak ditemukan.`);
 		}
 
-		let determinedStatus: 'UNPAID' | 'PARTIAL' | 'PAID' = 'UNPAID';
-		if (debtUpdateData.remainingAmount <= 0) {
-			determinedStatus = 'PAID';
-		} else if (debtUpdateData.remainingAmount < debtUpdateData.principalAmount) {
-			determinedStatus = 'PARTIAL';
-		}
+		const determinedStatus = this.resolveDebtStatus(
+			debtUpdateData.principalAmount,
+			debtUpdateData.remainingAmount
+		);
 
 		const updatedDebtRecord = await prisma.debtRecord.update({
 			where: { id: targetDebt.id },
@@ -1634,8 +1811,11 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			}
 		});
 
+		await CacheManager.invalidateUserDashboardCache(currentUserId);
+
 		return {
 			id: updatedDebtRecord.id,
+			type: updatedDebtRecord.type,
 			creditorName: updatedDebtRecord.creditorName,
 			principalAmount: Number(updatedDebtRecord.principalAmount),
 			remainingAmount: Number(updatedDebtRecord.remainingAmount),
@@ -1653,17 +1833,24 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 	): Promise<TransactionEntity> {
 		const debtRecord = await this.getDebtRecordById(paymentData.debtRecordId);
 		if (!debtRecord) {
-			throw new Error(`Catatan utang dengan ID ${paymentData.debtRecordId} tidak ditemukan.`);
+			throw new Error(
+				`Catatan utang/piutang dengan ID ${paymentData.debtRecordId} tidak ditemukan.`
+			);
 		}
+
+		const isReceivable = debtRecord.type === 'RECEIVABLE';
+		const descriptionPrefix = isReceivable
+			? `Penerimaan piutang dari ${debtRecord.creditorName}`
+			: `Cicilan utang kepada ${debtRecord.creditorName}`;
 
 		return await this.createTransaction(
 			{
-				type: 'DEBT_PAYMENT',
+				type: isReceivable ? 'RECEIVABLE_PAYMENT' : 'DEBT_PAYMENT',
 				amount: paymentData.paymentAmount,
 				accountId: paymentData.accountId,
 				debtRecordId: debtRecord.id,
 				transactionDate: paymentData.paymentDate,
-				description: `Cicilan utang kepada ${debtRecord.creditorName}${paymentData.notes ? ` (${paymentData.notes})` : ''}`
+				description: `${descriptionPrefix}${paymentData.notes ? ` (${paymentData.notes})` : ''}`
 			},
 			receiptPath
 		);
@@ -1692,15 +1879,17 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			}
 		});
 
+		const labelNoun = targetDebtRecord.type === 'RECEIVABLE' ? 'piutang' : 'utang';
+
 		if (relatedPaymentsCount > 0) {
 			throw new Error(
-				`Catatan utang tidak dapat dihapus karena sudah memiliki ${relatedPaymentsCount} riwayat transaksi pembayaran cicilan. Hapus transaksi cicilan terkait terlebih dahulu.`
+				`Catatan ${labelNoun} tidak dapat dihapus karena sudah memiliki ${relatedPaymentsCount} riwayat transaksi terkait. Hapus transaksi terkait terlebih dahulu.`
 			);
 		}
 
 		if (Number(targetDebtRecord.remainingAmount) < Number(targetDebtRecord.principalAmount)) {
 			throw new Error(
-				'Catatan utang tidak dapat dihapus karena sudah ada pembayaran yang tercatat pada pinjaman ini.'
+				`Catatan ${labelNoun} tidak dapat dihapus karena sudah ada pembayaran yang tercatat pada catatan ini.`
 			);
 		}
 
@@ -1708,6 +1897,8 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			where: { id: debtId },
 			data: { deletedAt: new Date() }
 		});
+
+		await CacheManager.invalidateUserDashboardCache(currentUserId);
 	}
 
 	// Dashboard Aggregation
@@ -1799,7 +1990,7 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			}
 		}
 
-		const activeDebtRecords = await prisma.debtRecord.findMany({
+		const activeRecords = await prisma.debtRecord.findMany({
 			where: {
 				deletedAt: null,
 				createdBy: currentUserId,
@@ -1807,8 +1998,15 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			}
 		});
 
+		const activeDebtRecords = activeRecords.filter((record) => record.type === 'PAYABLE');
+		const activeReceivableRecords = activeRecords.filter((record) => record.type === 'RECEIVABLE');
+
 		const totalRemainingDebt = activeDebtRecords.reduce(
 			(runningTotal, debtRecord) => runningTotal + Number(debtRecord.remainingAmount),
+			0
+		);
+		const totalRemainingReceivable = activeReceivableRecords.reduce(
+			(runningTotal, receivableRecord) => runningTotal + Number(receivableRecord.remainingAmount),
 			0
 		);
 
@@ -1896,6 +2094,8 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			savingsAccountsCount,
 			activeDebtsCount: activeDebtRecords.length,
 			totalRemainingDebt,
+			activeReceivablesCount: activeReceivableRecords.length,
+			totalRemainingReceivable,
 			autoSweepTargetAccountName,
 			recentTransactions,
 			budgetAllocations

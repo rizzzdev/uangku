@@ -33,10 +33,17 @@ enum ExpenseCategoryType {
 }
 
 enum TransactionType {
-  INCOME       // Pemasukan
-  EXPENSE      // Pengeluaran
-  TRANSFER     // Pindah Saldo Antar Rekening
-  DEBT_PAYMENT // Pembayaran / Cicilan Utang
+  INCOME                   // Pemasukan
+  EXPENSE                  // Pengeluaran
+  TRANSFER                 // Pindah Saldo Antar Rekening
+  DEBT_PAYMENT             // Pembayaran / Cicilan Utang
+  RECEIVABLE_DISBURSEMENT  // Pemberian Pinjaman / Piutang Baru
+  RECEIVABLE_PAYMENT       // Penerimaan / Pelunasan Piutang
+}
+
+enum DebtType {
+  PAYABLE      // Utang (Kewajiban kepada pihak lain)
+  RECEIVABLE   // Piutang (Tagihan kepada pihak lain)
 }
 
 enum AccountType {
@@ -234,6 +241,7 @@ model Transaction {
 
 model DebtRecord {
   id               String          @id @default(uuid())
+  type             DebtType        @default(PAYABLE)
   creditorName     String          @map("creditor_name")
   principalAmount  Decimal         @map("principal_amount") @db.Decimal(14, 2)
   remainingAmount  Decimal         @map("remaining_amount") @db.Decimal(14, 2)
@@ -250,6 +258,7 @@ model DebtRecord {
 
   payments         Transaction[]
 
+  @@index([type])
   @@index([status])
   @@index([deletedAt])
   @@map("debt_records")

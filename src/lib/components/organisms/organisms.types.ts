@@ -1,6 +1,12 @@
 export interface TransactionItemView {
 	id: string;
-	type: 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'DEBT_PAYMENT';
+	type:
+		| 'INCOME'
+		| 'EXPENSE'
+		| 'TRANSFER'
+		| 'DEBT_PAYMENT'
+		| 'RECEIVABLE_DISBURSEMENT'
+		| 'RECEIVABLE_PAYMENT';
 	amount: number;
 	transactionDate: string;
 	description: string;
@@ -26,6 +32,7 @@ export interface BudgetAllocationCardItem {
 
 export interface DebtCardItem {
 	id: string;
+	type: 'PAYABLE' | 'RECEIVABLE';
 	creditorName: string;
 	principalAmount: number;
 	remainingAmount: number;

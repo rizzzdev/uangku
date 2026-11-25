@@ -7,6 +7,8 @@ import type {
 	BudgetAllocationEntity,
 	TransactionEntity,
 	DebtRecordEntity,
+	DebtTypeEnum,
+	TransactionTypeEnum,
 	DashboardMetricsSummary,
 	CreateAccountDTO,
 	UpdateAccountDTO,
@@ -299,6 +301,7 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 	private debts: DebtRecordEntity[] = [
 		{
 			id: 'debt-laptop-001',
+			type: 'PAYABLE',
 			creditorName: 'Cicilan Laptop Kantor (BCA)',
 			principalAmount: 15000000,
 			remainingAmount: 6250000,
@@ -310,6 +313,7 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 		},
 		{
 			id: 'debt-personal-002',
+			type: 'PAYABLE',
 			creditorName: 'Dana Talangan Proyek (Rifki)',
 			principalAmount: 2000000,
 			remainingAmount: 2000000,
@@ -318,6 +322,18 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			notes: 'Pinjaman jangka pendek untuk modal server',
 			createdAt: new Date('2026-11-05T00:00:00Z'),
 			updatedAt: new Date('2026-11-05T00:00:00Z')
+		},
+		{
+			id: 'receivable-001',
+			type: 'RECEIVABLE',
+			creditorName: 'Budi Santoso (Rekan Tim)',
+			principalAmount: 1500000,
+			remainingAmount: 1000000,
+			dueDate: new Date('2026-12-20T00:00:00Z'),
+			status: 'PARTIAL',
+			notes: 'Talangan biaya tiket perjalanan dinas',
+			createdAt: new Date('2026-11-08T00:00:00Z'),
+			updatedAt: new Date('2026-11-15T00:00:00Z')
 		}
 	];
 
@@ -433,6 +449,17 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			description: 'Bensin & Saldo Tol',
 			createdAt: new Date('2026-11-22T08:00:00Z'),
 			updatedAt: new Date('2026-11-22T08:00:00Z')
+		},
+		{
+			id: 'tx-011',
+			accountId: 'account-regular-001',
+			debtRecordId: 'receivable-001',
+			type: 'RECEIVABLE_PAYMENT',
+			amount: 500000,
+			transactionDate: new Date('2026-11-15T11:00:00Z'),
+			description: 'Penerimaan piutang dari Budi Santoso (Cicilan ke-1)',
+			createdAt: new Date('2026-11-15T11:00:00Z'),
+			updatedAt: new Date('2026-11-15T11:00:00Z')
 		}
 	];
 
@@ -806,31 +833,97 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 		};
 	}
 
-	async createTransaction(
-		dto: CreateTransactionDTO,
-		receiptPath?: string | null
-	): Promise<TransactionEntity> {
+	private resolveDebtStatus(
+		principalAmount: number,
+		remainingAmount: number
+	): 'UNPAID' | 'PARTIAL' | 'PAID' {
+		if (remainingAmount <= 0) return 'PAID';
+		if (remainingAmount < principalAmount) return 'PARTIAL';
+		return 'UNPAID';
+	}
+
+	private applyInMemoryTransactionEffects(dto: CreateTransactionDTO): string | null {
 		const sourceAccount = this.accounts.find((acc) => acc.id === dto.accountId);
 		if (!sourceAccount) {
 			throw new Error(`Rekening dengan ID ${dto.accountId} tidak ditemukan.`);
 		}
 
-		// Balance update
-		if (dto.type === 'EXPENSE' || dto.type === 'DEBT_PAYMENT') {
+		let resolvedDebtRecordId = dto.debtRecordId || null;
+
+		if (dto.type === 'EXPENSE') {
 			sourceAccount.balance -= dto.amount;
-			if (dto.type === 'DEBT_PAYMENT' && dto.debtRecordId) {
-				const debt = this.debts.find((d) => d.id === dto.debtRecordId);
-				if (debt) {
-					debt.remainingAmount = Math.max(0, debt.remainingAmount - dto.amount);
-					debt.status = debt.remainingAmount <= 0 ? 'PAID' : 'PARTIAL';
-					debt.updatedAt = new Date();
-				}
+		} else if (dto.type === 'DEBT_PAYMENT') {
+			if (!resolvedDebtRecordId) {
+				throw new Error('Catatan utang wajib dipilih untuk pembayaran utang.');
 			}
+			const debt = this.debts.find((d) => d.id === resolvedDebtRecordId);
+			if (!debt || debt.type !== 'PAYABLE') {
+				throw new Error('Catatan utang yang dipilih tidak ditemukan.');
+			}
+			if (dto.amount > debt.remainingAmount) {
+				throw new Error(
+					`Nominal pembayaran tidak boleh melebihi sisa utang (Rp ${debt.remainingAmount.toLocaleString('id-ID')}).`
+				);
+			}
+			sourceAccount.balance -= dto.amount;
+			debt.remainingAmount = Math.max(0, debt.remainingAmount - dto.amount);
+			debt.status = this.resolveDebtStatus(debt.principalAmount, debt.remainingAmount);
+			debt.updatedAt = new Date();
+		} else if (dto.type === 'RECEIVABLE_DISBURSEMENT') {
+			sourceAccount.balance -= dto.amount;
+			if (resolvedDebtRecordId) {
+				const existingReceivable = this.debts.find((d) => d.id === resolvedDebtRecordId);
+				if (!existingReceivable || existingReceivable.type !== 'RECEIVABLE') {
+					throw new Error('Catatan piutang yang dipilih tidak ditemukan.');
+				}
+			} else {
+				const borrowerName = dto.borrowerName?.trim();
+				if (!borrowerName || borrowerName.length < 2) {
+					throw new Error('Nama peminjam minimal 2 karakter.');
+				}
+				const newReceivable: DebtRecordEntity = {
+					id: `receivable-${Date.now()}`,
+					type: 'RECEIVABLE',
+					creditorName: borrowerName,
+					principalAmount: dto.amount,
+					remainingAmount: dto.amount,
+					dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
+					status: 'UNPAID',
+					notes: dto.description,
+					createdAt: new Date(),
+					updatedAt: new Date()
+				};
+				this.debts.push(newReceivable);
+				resolvedDebtRecordId = newReceivable.id;
+			}
+		} else if (dto.type === 'RECEIVABLE_PAYMENT') {
+			if (!resolvedDebtRecordId) {
+				throw new Error('Catatan piutang wajib dipilih untuk penerimaan piutang.');
+			}
+			const receivable = this.debts.find((d) => d.id === resolvedDebtRecordId);
+			if (!receivable || receivable.type !== 'RECEIVABLE') {
+				throw new Error('Catatan piutang yang dipilih tidak ditemukan.');
+			}
+			if (dto.amount > receivable.remainingAmount) {
+				throw new Error(
+					`Nominal penerimaan tidak boleh melebihi sisa piutang (Rp ${receivable.remainingAmount.toLocaleString('id-ID')}).`
+				);
+			}
+			sourceAccount.balance += dto.amount;
+			receivable.remainingAmount = Math.max(0, receivable.remainingAmount - dto.amount);
+			receivable.status = this.resolveDebtStatus(
+				receivable.principalAmount,
+				receivable.remainingAmount
+			);
+			receivable.updatedAt = new Date();
 		} else if (dto.type === 'INCOME') {
 			sourceAccount.balance += dto.amount;
 		} else if (dto.type === 'TRANSFER') {
 			if (!dto.toAccountId) {
 				throw new Error('Rekening tujuan transfer wajib diisi.');
+			}
+			if (dto.toAccountId === dto.accountId) {
+				throw new Error('Rekening asal dan tujuan tidak boleh sama.');
 			}
 			const targetAccount = this.accounts.find((acc) => acc.id === dto.toAccountId);
 			if (!targetAccount) {
@@ -840,12 +933,91 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			targetAccount.balance += dto.amount;
 		}
 
+		return resolvedDebtRecordId;
+	}
+
+	private rollbackInMemoryTransactionEffects(
+		targetTransaction: TransactionEntity,
+		options: { preserveLinkedReceivable?: boolean } = {}
+	): void {
+		const previousSourceAccount = this.accounts.find(
+			(item) => item.id === targetTransaction.accountId
+		);
+
+		if (previousSourceAccount) {
+			if (targetTransaction.type === 'EXPENSE' || targetTransaction.type === 'DEBT_PAYMENT') {
+				previousSourceAccount.balance += targetTransaction.amount;
+			} else if (targetTransaction.type === 'RECEIVABLE_PAYMENT') {
+				previousSourceAccount.balance -= targetTransaction.amount;
+			} else if (targetTransaction.type === 'RECEIVABLE_DISBURSEMENT') {
+				previousSourceAccount.balance += targetTransaction.amount;
+			} else if (targetTransaction.type === 'INCOME') {
+				previousSourceAccount.balance -= targetTransaction.amount;
+			} else if (targetTransaction.type === 'TRANSFER' && targetTransaction.toAccountId) {
+				const previousTargetAccount = this.accounts.find(
+					(item) => item.id === targetTransaction.toAccountId
+				);
+				previousSourceAccount.balance += targetTransaction.amount;
+				if (previousTargetAccount) {
+					previousTargetAccount.balance -= targetTransaction.amount;
+				}
+			}
+		}
+
+		if (
+			(targetTransaction.type === 'DEBT_PAYMENT' ||
+				targetTransaction.type === 'RECEIVABLE_PAYMENT') &&
+			targetTransaction.debtRecordId
+		) {
+			const associatedRecord = this.debts.find(
+				(item) => item.id === targetTransaction.debtRecordId
+			);
+			if (associatedRecord) {
+				associatedRecord.remainingAmount = Math.min(
+					associatedRecord.principalAmount,
+					associatedRecord.remainingAmount + targetTransaction.amount
+				);
+				associatedRecord.status = this.resolveDebtStatus(
+					associatedRecord.principalAmount,
+					associatedRecord.remainingAmount
+				);
+				associatedRecord.updatedAt = new Date();
+			}
+		} else if (
+			targetTransaction.type === 'RECEIVABLE_DISBURSEMENT' &&
+			!options.preserveLinkedReceivable &&
+			targetTransaction.debtRecordId
+		) {
+			const associatedReceivable = this.debts.find(
+				(item) => item.id === targetTransaction.debtRecordId
+			);
+			if (associatedReceivable) {
+				const hasPayments =
+					this.transactions.some(
+						(tx) => tx.debtRecordId === associatedReceivable.id && tx.id !== targetTransaction.id
+					) || associatedReceivable.remainingAmount < associatedReceivable.principalAmount;
+				if (hasPayments) {
+					throw new Error(
+						'Transaksi pemberian piutang tidak dapat diubah atau dihapus karena sudah ada penerimaan pembayaran pada piutang terkait.'
+					);
+				}
+				this.debts = this.debts.filter((item) => item.id !== associatedReceivable.id);
+			}
+		}
+	}
+
+	async createTransaction(
+		dto: CreateTransactionDTO,
+		receiptPath?: string | null
+	): Promise<TransactionEntity> {
+		const resolvedDebtRecordId = this.applyInMemoryTransactionEffects(dto);
+
 		const newTransaction: TransactionEntity = {
 			id: `tx-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
 			accountId: dto.accountId,
 			toAccountId: dto.toAccountId || null,
 			categoryId: dto.categoryId || null,
-			debtRecordId: dto.debtRecordId || null,
+			debtRecordId: resolvedDebtRecordId,
 			type: dto.type,
 			amount: dto.amount,
 			transactionDate: new Date(dto.transactionDate),
@@ -869,73 +1041,60 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			throw new Error(`Transaksi dengan ID ${transactionId} tidak ditemukan.`);
 		}
 
-		// 1. Rollback previous financial side effects
-		const previousSourceAccount = this.accounts.find(
-			(item) => item.id === targetTransaction.accountId
-		);
-		if (previousSourceAccount) {
-			if (targetTransaction.type === 'EXPENSE' || targetTransaction.type === 'DEBT_PAYMENT') {
-				previousSourceAccount.balance += targetTransaction.amount;
-			} else if (targetTransaction.type === 'INCOME') {
-				previousSourceAccount.balance -= targetTransaction.amount;
-			} else if (targetTransaction.type === 'TRANSFER' && targetTransaction.toAccountId) {
-				const previousTargetAccount = this.accounts.find(
-					(item) => item.id === targetTransaction.toAccountId
-				);
-				previousSourceAccount.balance += targetTransaction.amount;
-				if (previousTargetAccount) {
-					previousTargetAccount.balance -= targetTransaction.amount;
-				}
-			}
-		}
+		const isUpdatingSameReceivableDisbursement =
+			targetTransaction.type === 'RECEIVABLE_DISBURSEMENT' &&
+			dto.type === 'RECEIVABLE_DISBURSEMENT' &&
+			Boolean(targetTransaction.debtRecordId);
 
-		if (targetTransaction.type === 'DEBT_PAYMENT' && targetTransaction.debtRecordId) {
-			const associatedDebt = this.debts.find((item) => item.id === targetTransaction.debtRecordId);
-			if (associatedDebt) {
-				associatedDebt.remainingAmount = Math.min(
-					associatedDebt.principalAmount,
-					associatedDebt.remainingAmount + targetTransaction.amount
-				);
-				associatedDebt.status =
-					associatedDebt.remainingAmount >= associatedDebt.principalAmount ? 'UNPAID' : 'PARTIAL';
-				associatedDebt.updatedAt = new Date();
-			}
-		}
+		// 1. Rollback previous financial side effects
+		this.rollbackInMemoryTransactionEffects(targetTransaction, {
+			preserveLinkedReceivable: isUpdatingSameReceivableDisbursement
+		});
 
 		// 2. Apply new transaction side effects
-		const newSourceAccount = this.accounts.find((item) => item.id === dto.accountId);
-		if (!newSourceAccount) {
-			throw new Error(`Rekening dengan ID ${dto.accountId} tidak ditemukan.`);
-		}
-
-		if (dto.type === 'EXPENSE' || dto.type === 'DEBT_PAYMENT') {
-			newSourceAccount.balance -= dto.amount;
-			if (dto.type === 'DEBT_PAYMENT' && dto.debtRecordId) {
-				const debtRecord = this.debts.find((item) => item.id === dto.debtRecordId);
-				if (debtRecord) {
-					debtRecord.remainingAmount = Math.max(0, debtRecord.remainingAmount - dto.amount);
-					debtRecord.status = debtRecord.remainingAmount <= 0 ? 'PAID' : 'PARTIAL';
-					debtRecord.updatedAt = new Date();
+		let resolvedDebtRecordId: string | null;
+		if (isUpdatingSameReceivableDisbursement && targetTransaction.debtRecordId) {
+			const sourceAccount = this.accounts.find((item) => item.id === dto.accountId);
+			if (!sourceAccount) {
+				throw new Error(`Rekening dengan ID ${dto.accountId} tidak ditemukan.`);
+			}
+			const linkedReceivable = this.debts.find(
+				(item) => item.id === targetTransaction.debtRecordId
+			);
+			if (linkedReceivable) {
+				const collectedAmount = Math.max(
+					0,
+					linkedReceivable.principalAmount - linkedReceivable.remainingAmount
+				);
+				if (dto.amount < collectedAmount) {
+					throw new Error(
+						`Nominal piutang tidak boleh lebih kecil dari total yang sudah tertagih (Rp ${collectedAmount.toLocaleString('id-ID')}).`
+					);
 				}
+				if (dto.borrowerName?.trim()) {
+					linkedReceivable.creditorName = dto.borrowerName.trim();
+				}
+				if (dto.dueDate !== undefined) {
+					linkedReceivable.dueDate = dto.dueDate ? new Date(dto.dueDate) : null;
+				}
+				linkedReceivable.principalAmount = dto.amount;
+				linkedReceivable.remainingAmount = dto.amount - collectedAmount;
+				linkedReceivable.status = this.resolveDebtStatus(
+					linkedReceivable.principalAmount,
+					linkedReceivable.remainingAmount
+				);
+				linkedReceivable.updatedAt = new Date();
 			}
-		} else if (dto.type === 'INCOME') {
-			newSourceAccount.balance += dto.amount;
-		} else if (dto.type === 'TRANSFER') {
-			if (!dto.toAccountId) {
-				throw new Error('Rekening tujuan transfer wajib diisi.');
-			}
-			const newTargetAccount = this.accounts.find((item) => item.id === dto.toAccountId);
-			if (!newTargetAccount) {
-				throw new Error(`Rekening tujuan ${dto.toAccountId} tidak ditemukan.`);
-			}
-			newSourceAccount.balance -= dto.amount;
-			newTargetAccount.balance += dto.amount;
+			sourceAccount.balance -= dto.amount;
+			resolvedDebtRecordId = targetTransaction.debtRecordId;
+		} else {
+			resolvedDebtRecordId = this.applyInMemoryTransactionEffects(dto);
 		}
 
 		targetTransaction.accountId = dto.accountId;
 		targetTransaction.toAccountId = dto.toAccountId || null;
 		targetTransaction.categoryId = dto.categoryId || null;
-		targetTransaction.debtRecordId = dto.debtRecordId || null;
+		targetTransaction.debtRecordId = resolvedDebtRecordId;
 		targetTransaction.type = dto.type;
 		targetTransaction.amount = dto.amount;
 		targetTransaction.transactionDate = new Date(dto.transactionDate);
@@ -960,27 +1119,15 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			return;
 		}
 
-		// Rollback balance
-		const sourceAccount = this.accounts.find((acc) => acc.id === targetTx.accountId);
-		if (sourceAccount) {
-			if (targetTx.type === 'EXPENSE' || targetTx.type === 'DEBT_PAYMENT') {
-				sourceAccount.balance += targetTx.amount;
-			} else if (targetTx.type === 'INCOME') {
-				sourceAccount.balance -= targetTx.amount;
-			} else if (targetTx.type === 'TRANSFER' && targetTx.toAccountId) {
-				const targetAccount = this.accounts.find((acc) => acc.id === targetTx.toAccountId);
-				sourceAccount.balance += targetTx.amount;
-				if (targetAccount) {
-					targetAccount.balance -= targetTx.amount;
-				}
-			}
-		}
-
+		this.rollbackInMemoryTransactionEffects(targetTx);
 		this.transactions = this.transactions.filter((tx) => tx.id !== transactionId);
 	}
 
-	// Debts
-	async listDebtRecords(): Promise<DebtRecordEntity[]> {
+	// Debts & Receivables
+	async listDebtRecords(type?: DebtTypeEnum): Promise<DebtRecordEntity[]> {
+		if (type) {
+			return this.debts.filter((item) => item.type === type);
+		}
 		return [...this.debts];
 	}
 
@@ -989,23 +1136,46 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 		return debt ? { ...debt } : null;
 	}
 
-	async createDebtRecord(dto: CreateDebtRecordDTO): Promise<DebtRecordEntity> {
+	async createDebtRecord(
+		dto: CreateDebtRecordDTO,
+		receiptPath?: string | null
+	): Promise<DebtRecordEntity> {
+		const resolvedType: DebtTypeEnum = dto.type || 'PAYABLE';
 		const newDebt: DebtRecordEntity = {
-			id: `debt-${Date.now()}`,
+			id: `${resolvedType === 'RECEIVABLE' ? 'receivable' : 'debt'}-${Date.now()}`,
+			type: resolvedType,
 			creditorName: dto.creditorName,
 			principalAmount: dto.principalAmount,
 			remainingAmount: dto.remainingAmount,
 			dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
-			status:
-				dto.remainingAmount <= 0
-					? 'PAID'
-					: dto.remainingAmount < dto.principalAmount
-						? 'PARTIAL'
-						: 'UNPAID',
+			status: this.resolveDebtStatus(dto.principalAmount, dto.remainingAmount),
 			notes: dto.notes || null,
 			createdAt: new Date(),
 			updatedAt: new Date()
 		};
+
+		if (resolvedType === 'RECEIVABLE' && dto.recordAsTransaction && dto.accountId) {
+			const sourceAccount = this.accounts.find((acc) => acc.id === dto.accountId);
+			if (!sourceAccount) {
+				throw new Error(`Rekening dengan ID ${dto.accountId} tidak ditemukan.`);
+			}
+			sourceAccount.balance -= dto.principalAmount;
+			this.debts.push(newDebt);
+			this.transactions.push({
+				id: `tx-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+				accountId: sourceAccount.id,
+				debtRecordId: newDebt.id,
+				type: 'RECEIVABLE_DISBURSEMENT',
+				amount: dto.principalAmount,
+				transactionDate: new Date(dto.transactionDate || new Date().toISOString().slice(0, 10)),
+				description: `Pemberian piutang kepada ${dto.creditorName}${dto.notes ? ` (${dto.notes})` : ''}`,
+				receiptPath: receiptPath || null,
+				createdAt: new Date(),
+				updatedAt: new Date()
+			});
+			return newDebt;
+		}
+
 		this.debts.push(newDebt);
 		return newDebt;
 	}
@@ -1016,21 +1186,22 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 	): Promise<TransactionEntity> {
 		const debt = this.debts.find((d) => d.id === dto.debtRecordId);
 		if (!debt) {
-			throw new Error(`Catatan utang dengan ID ${dto.debtRecordId} tidak ditemukan.`);
+			throw new Error(`Catatan utang/piutang dengan ID ${dto.debtRecordId} tidak ditemukan.`);
 		}
 
-		debt.remainingAmount = Math.max(0, debt.remainingAmount - dto.paymentAmount);
-		debt.status = debt.remainingAmount <= 0 ? 'PAID' : 'PARTIAL';
-		debt.updatedAt = new Date();
+		const isReceivable = debt.type === 'RECEIVABLE';
+		const descriptionPrefix = isReceivable
+			? `Penerimaan piutang dari ${debt.creditorName}`
+			: `Cicilan utang kepada ${debt.creditorName}`;
 
 		return await this.createTransaction(
 			{
-				type: 'DEBT_PAYMENT',
+				type: isReceivable ? 'RECEIVABLE_PAYMENT' : 'DEBT_PAYMENT',
 				amount: dto.paymentAmount,
 				accountId: dto.accountId,
 				debtRecordId: debt.id,
 				transactionDate: dto.paymentDate,
-				description: `Cicilan utang kepada ${debt.creditorName}${dto.notes ? ` (${dto.notes})` : ''}`
+				description: `${descriptionPrefix}${dto.notes ? ` (${dto.notes})` : ''}`
 			},
 			receiptPath
 		);
@@ -1039,20 +1210,14 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 	async updateDebtRecord(dto: UpdateDebtRecordDTO): Promise<DebtRecordEntity> {
 		const targetDebt = this.debts.find((debt) => debt.id === dto.id);
 		if (!targetDebt) {
-			throw new Error(`Catatan utang dengan ID ${dto.id} tidak ditemukan.`);
+			throw new Error(`Catatan utang/piutang dengan ID ${dto.id} tidak ditemukan.`);
 		}
 		targetDebt.creditorName = dto.creditorName;
 		targetDebt.principalAmount = dto.principalAmount;
 		targetDebt.remainingAmount = dto.remainingAmount;
 		targetDebt.dueDate = dto.dueDate ? new Date(dto.dueDate) : null;
 		targetDebt.notes = dto.notes || null;
-		if (dto.remainingAmount <= 0) {
-			targetDebt.status = 'PAID';
-		} else if (dto.remainingAmount < dto.principalAmount) {
-			targetDebt.status = 'PARTIAL';
-		} else {
-			targetDebt.status = 'UNPAID';
-		}
+		targetDebt.status = this.resolveDebtStatus(dto.principalAmount, dto.remainingAmount);
 		targetDebt.updatedAt = new Date();
 		return { ...targetDebt };
 	}
@@ -1063,18 +1228,19 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			return;
 		}
 
+		const labelNoun = targetDebt.type === 'RECEIVABLE' ? 'piutang' : 'utang';
 		const relatedPayments = this.transactions.filter(
 			(transactionItem) => transactionItem.debtRecordId === debtId
 		);
 		if (relatedPayments.length > 0) {
 			throw new Error(
-				`Catatan utang tidak dapat dihapus karena sudah memiliki ${relatedPayments.length} riwayat transaksi pembayaran cicilan. Hapus transaksi cicilan terkait terlebih dahulu.`
+				`Catatan ${labelNoun} tidak dapat dihapus karena sudah memiliki ${relatedPayments.length} riwayat transaksi terkait. Hapus transaksi terkait terlebih dahulu.`
 			);
 		}
 
 		if (targetDebt.remainingAmount < targetDebt.principalAmount) {
 			throw new Error(
-				'Catatan utang tidak dapat dihapus karena sudah ada pembayaran yang tercatat pada pinjaman ini.'
+				`Catatan ${labelNoun} tidak dapat dihapus karena sudah ada pembayaran yang tercatat pada catatan ini.`
 			);
 		}
 
@@ -1101,8 +1267,16 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			.filter((tx) => tx.type === 'EXPENSE' || tx.type === 'DEBT_PAYMENT')
 			.reduce((sum, tx) => sum + tx.amount, 0);
 
-		const activeDebts = this.debts.filter((d) => d.status !== 'PAID');
+		const activeDebts = this.debts.filter((d) => d.type === 'PAYABLE' && d.status !== 'PAID');
 		const totalRemainingDebt = activeDebts.reduce((sum, d) => sum + d.remainingAmount, 0);
+
+		const activeReceivables = this.debts.filter(
+			(d) => d.type === 'RECEIVABLE' && d.status !== 'PAID'
+		);
+		const totalRemainingReceivable = activeReceivables.reduce(
+			(sum, d) => sum + d.remainingAmount,
+			0
+		);
 
 		const recentTransactions = [...this.transactions]
 			.sort((a, b) => b.transactionDate.getTime() - a.transactionDate.getTime())
@@ -1132,6 +1306,8 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			savingsAccountsCount: 1,
 			activeDebtsCount: activeDebts.length,
 			totalRemainingDebt,
+			activeReceivablesCount: activeReceivables.length,
+			totalRemainingReceivable,
 			autoSweepTargetAccountName,
 			recentTransactions,
 			budgetAllocations: allocations

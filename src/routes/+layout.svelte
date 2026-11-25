@@ -102,6 +102,7 @@
 			accountOptions={data.accountOptions}
 			categoryOptions={data.categoryOptions}
 			debtOptions={data.debtOptions}
+			receivableOptions={data.receivableOptions}
 			onclose={() => (isQuickAddOpen = false)}
 		/>
 	{/if}

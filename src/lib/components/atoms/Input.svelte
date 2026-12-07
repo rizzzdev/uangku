@@ -80,12 +80,12 @@
 			oninput={handleInputEvent}
 			onchange={handleChangeEvent}
 			onblur={handleBlurEvent}
-			class="w-full rounded-xl border bg-[#1B1B21] px-4 py-3 text-sm text-[#F2F0EA] placeholder-[#5E5B66] transition-all duration-200 outline-none {errorMessage
-				? 'border-red-500/80 ring-2 ring-red-500/20'
+			class="h-10 w-full rounded-xl border bg-[#1B1B21] px-3.5 text-sm text-[#F2F0EA] placeholder-[#5E5B66] transition-all duration-200 outline-none {errorMessage
+				? 'border-red-500/80 pr-10 ring-2 ring-red-500/20'
 				: 'border-white/10 focus:border-[#C9A96A] focus:ring-2 focus:ring-[#C9A96A]/20'} disabled:cursor-not-allowed disabled:opacity-50 {className}"
 		/>
 		{#if errorMessage}
-			<div class="pointer-events-none absolute top-3.5 right-3 text-red-400">
+			<div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-red-400">
 				<Icon name="error" size={18} />
 			</div>
 		{/if}

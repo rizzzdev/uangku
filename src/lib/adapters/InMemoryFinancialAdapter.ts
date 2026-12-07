@@ -22,8 +22,11 @@ import type {
 	RecordDebtPaymentDTO,
 	TransactionFilterDTO,
 	CategoryFlowTypeEnum,
-	PaginatedResult
+	PaginatedResult,
+	AnalyticsQueryFilterDTO,
+	MonthlyAnalyticsSummary
 } from '#lib/modules/financial';
+import { buildMonthlyAnalyticsFromEntities } from '#lib/modules/financial/analytics-helper';
 
 export class InMemoryFinancialAdapter implements FinancialDataPort {
 	private accounts: AccountEntity[] = [
@@ -1312,5 +1315,23 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			recentTransactions,
 			budgetAllocations: allocations
 		};
+	}
+
+	async getMonthlyAnalytics(filter: AnalyticsQueryFilterDTO): Promise<MonthlyAnalyticsSummary> {
+		const periodKey = filter.periodKey || getCurrentPeriodKey();
+		const budgetPeriod = await this.getBudgetPeriodByKey(periodKey);
+		const budgetAllocations = budgetPeriod ? await this.listBudgetAllocations(budgetPeriod.id) : [];
+
+		return buildMonthlyAnalyticsFromEntities({
+			periodKey,
+			selectedAccountId: filter.accountId || 'ALL',
+			compareMode: filter.compareMode || 'MOM',
+			trendMonths: filter.trendMonths || 6,
+			transactions: this.transactions,
+			accounts: this.accounts,
+			categories: this.categories,
+			budgetPeriod,
+			budgetAllocations
+		});
 	}
 }

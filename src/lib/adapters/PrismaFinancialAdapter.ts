@@ -1,8 +1,20 @@
 import { prisma, type Prisma } from '#lib/db';
 import { getCurrentUserId } from '#lib/server/context';
 import { CacheManager } from '#lib/server/cache';
-import { getCurrentPeriodKey } from '#lib/utils/date';
+import {
+	formatPeriodLabelIndonesian,
+	getCurrentPeriodKey,
+	getDaysInPeriod,
+	getLocalPeriodDateRange,
+	getRecentPeriodKeys,
+	parsePeriodKey,
+	shiftPeriodKey
+} from '#lib/utils/date';
+import { buildMonthlyAnalyticsFromEntities } from '#lib/modules/financial';
 import type {
+	AnalyticsQueryFilterDTO,
+	MonthlyAnalyticsSummary,
+	AnalyticsMonthlyTrendPoint,
 	FinancialDataPort,
 	AccountEntity,
 	BudgetCategoryEntity,
@@ -2109,5 +2121,243 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		);
 
 		return compiledDashboardSummary;
+	}
+
+	async getMonthlyAnalytics(filter: AnalyticsQueryFilterDTO): Promise<MonthlyAnalyticsSummary> {
+		const currentUserId = await this.getResolvedUserId();
+		const periodKey = filter.periodKey || getCurrentPeriodKey();
+		const selectedAccountId = filter.accountId || 'ALL';
+		const compareMode = filter.compareMode || 'MOM';
+		const trendMonths = filter.trendMonths || 6;
+
+		const cacheKey = `cache:analytics:${currentUserId}:${periodKey}:${selectedAccountId}:${compareMode}:${trendMonths}`;
+		const cachedAnalytics =
+			await CacheManager.getCachedAnalytics<MonthlyAnalyticsSummary>(cacheKey);
+		if (cachedAnalytics) {
+			return cachedAnalytics;
+		}
+
+		const trendPeriodKeys = getRecentPeriodKeys(periodKey, trendMonths);
+		const earliestTrendKey = trendPeriodKeys[0];
+		const earliestComparisonKey =
+			compareMode === 'AVG_3M' ? shiftPeriodKey(periodKey, -3) : shiftPeriodKey(periodKey, -1);
+
+		const selectedRange = getLocalPeriodDateRange(periodKey);
+		const trendRange = getLocalPeriodDateRange(earliestTrendKey);
+		const comparisonRange = getLocalPeriodDateRange(earliestComparisonKey);
+
+		const { year, month } = parsePeriodKey(periodKey);
+		const daysInMonth = getDaysInPeriod(periodKey);
+		const accrualStartDate = new Date(Date.UTC(year, month - 1, 1));
+		const accrualEndDate = new Date(Date.UTC(year, month - 1, daysInMonth));
+
+		const isScopedToAccount = selectedAccountId !== 'ALL';
+
+		const [
+			accounts,
+			categories,
+			budgetPeriod,
+			availablePeriodRows,
+			monthlyTrendRows,
+			windowTransactions,
+			savingsInterestRows
+		] = await Promise.all([
+			this.listAccounts(),
+			this.listBudgetCategories(),
+			this.getBudgetPeriodByKey(periodKey),
+			isScopedToAccount
+				? prisma.$queryRaw<Array<{ period_key: string }>>`
+					SELECT DISTINCT to_char("transaction_date" AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') AS period_key
+					FROM "transactions"
+					WHERE "created_by" = ${currentUserId}
+						AND "deleted_at" IS NULL
+						AND ("account_id" = ${selectedAccountId} OR "to_account_id" = ${selectedAccountId})
+					ORDER BY period_key DESC
+				`
+				: prisma.$queryRaw<Array<{ period_key: string }>>`
+					SELECT DISTINCT to_char("transaction_date" AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') AS period_key
+					FROM "transactions"
+					WHERE "created_by" = ${currentUserId}
+						AND "deleted_at" IS NULL
+					ORDER BY period_key DESC
+				`,
+			isScopedToAccount
+				? prisma.$queryRaw<
+						Array<{
+							period_key: string;
+							type: TransactionTypeEnum;
+							total_amount: Prisma.Decimal | number | string;
+							tx_count: number | bigint;
+						}>
+					>`
+					SELECT
+						to_char("transaction_date" AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') AS period_key,
+						"type"::text AS type,
+						COALESCE(SUM("amount"), 0) AS total_amount,
+						COUNT(*)::int AS tx_count
+					FROM "transactions"
+					WHERE "created_by" = ${currentUserId}
+						AND "deleted_at" IS NULL
+						AND "transaction_date" >= ${trendRange.startDateTime}
+						AND "transaction_date" <= ${selectedRange.endDateTime}
+						AND ("account_id" = ${selectedAccountId} OR "to_account_id" = ${selectedAccountId})
+					GROUP BY 1, 2
+				`
+				: prisma.$queryRaw<
+						Array<{
+							period_key: string;
+							type: TransactionTypeEnum;
+							total_amount: Prisma.Decimal | number | string;
+							tx_count: number | bigint;
+						}>
+					>`
+					SELECT
+						to_char("transaction_date" AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') AS period_key,
+						"type"::text AS type,
+						COALESCE(SUM("amount"), 0) AS total_amount,
+						COUNT(*)::int AS tx_count
+					FROM "transactions"
+					WHERE "created_by" = ${currentUserId}
+						AND "deleted_at" IS NULL
+						AND "transaction_date" >= ${trendRange.startDateTime}
+						AND "transaction_date" <= ${selectedRange.endDateTime}
+					GROUP BY 1, 2
+				`,
+			prisma.transaction.findMany({
+				where: {
+					deletedAt: null,
+					createdBy: currentUserId,
+					transactionDate: {
+						gte: comparisonRange.startDateTime,
+						lte: selectedRange.endDateTime
+					},
+					...(isScopedToAccount
+						? {
+								OR: [{ accountId: selectedAccountId }, { toAccountId: selectedAccountId }]
+							}
+						: {})
+				},
+				select: {
+					id: true,
+					accountId: true,
+					toAccountId: true,
+					categoryId: true,
+					debtRecordId: true,
+					type: true,
+					amount: true,
+					transactionDate: true,
+					description: true,
+					receiptPath: true,
+					createdAt: true,
+					updatedAt: true
+				},
+				orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }]
+			}),
+			prisma.savingsInterestAccrual.groupBy({
+				by: ['accountId'],
+				where: {
+					accrualDate: {
+						gte: accrualStartDate,
+						lte: accrualEndDate
+					}
+				},
+				_sum: {
+					accruedGross: true
+				}
+			})
+		]);
+
+		const budgetAllocations = budgetPeriod ? await this.listBudgetAllocations(budgetPeriod.id) : [];
+
+		const accountMap = new Map(accounts.map((acc) => [acc.id, acc]));
+		const categoryMap = new Map(categories.map((cat) => [cat.id, cat]));
+
+		const hydratedTransactions: TransactionEntity[] = windowTransactions.map((tx) => ({
+			id: tx.id,
+			accountId: tx.accountId,
+			toAccountId: tx.toAccountId,
+			categoryId: tx.categoryId,
+			debtRecordId: tx.debtRecordId,
+			type: tx.type,
+			amount: Number(tx.amount),
+			transactionDate: tx.transactionDate,
+			description: tx.description,
+			receiptPath: tx.receiptPath,
+			account: accountMap.get(tx.accountId),
+			category: tx.categoryId ? categoryMap.get(tx.categoryId) : undefined,
+			createdAt: tx.createdAt,
+			updatedAt: tx.updatedAt
+		}));
+
+		const savingsInterestByAccount = new Map<string, number>();
+		for (const row of savingsInterestRows) {
+			if (accountMap.has(row.accountId)) {
+				savingsInterestByAccount.set(row.accountId, Number(row._sum.accruedGross || 0));
+			}
+		}
+
+		const compiledAnalytics = buildMonthlyAnalyticsFromEntities({
+			periodKey,
+			selectedAccountId,
+			compareMode,
+			trendMonths,
+			transactions: hydratedTransactions,
+			accounts,
+			categories,
+			budgetPeriod,
+			budgetAllocations,
+			savingsInterestByAccount
+		});
+
+		// Hydrate full SQL-aggregated monthlyTrend & availablePeriods
+		const trendBuckets = new Map<string, Record<TransactionTypeEnum, number> & { count: number }>();
+		for (const pk of trendPeriodKeys) {
+			trendBuckets.set(pk, {
+				INCOME: 0,
+				EXPENSE: 0,
+				TRANSFER: 0,
+				DEBT_PAYMENT: 0,
+				RECEIVABLE_DISBURSEMENT: 0,
+				RECEIVABLE_PAYMENT: 0,
+				count: 0
+			});
+		}
+
+		for (const row of monthlyTrendRows) {
+			const bucket = trendBuckets.get(row.period_key);
+			if (!bucket) continue;
+			const amountVal = Number(row.total_amount || 0);
+			const countVal = Number(row.tx_count || 0);
+			if (row.type in bucket) {
+				bucket[row.type] += amountVal;
+			}
+			bucket.count += countVal;
+		}
+
+		const sqlMonthlyTrend: AnalyticsMonthlyTrendPoint[] = trendPeriodKeys.map((pk) => {
+			const b = trendBuckets.get(pk)!;
+			return {
+				periodKey: pk,
+				label: formatPeriodLabelIndonesian(pk, true),
+				income: b.INCOME,
+				expense: b.EXPENSE,
+				operatingSurplus: b.INCOME - b.EXPENSE,
+				transferVolume: b.TRANSFER,
+				debtPayment: b.DEBT_PAYMENT,
+				receivableDisbursement: b.RECEIVABLE_DISBURSEMENT,
+				receivablePayment: b.RECEIVABLE_PAYMENT,
+				netCashflow:
+					b.INCOME +
+					b.RECEIVABLE_PAYMENT -
+					(b.EXPENSE + b.DEBT_PAYMENT + b.RECEIVABLE_DISBURSEMENT),
+				transactionCount: b.count
+			};
+		});
+
+		compiledAnalytics.monthlyTrend = sqlMonthlyTrend;
+		compiledAnalytics.availablePeriods = availablePeriodRows.map((r) => r.period_key);
+
+		await CacheManager.setCachedAnalytics(cacheKey, compiledAnalytics);
+		return compiledAnalytics;
 	}
 }

@@ -165,7 +165,7 @@
 					type="month"
 					bind:value={currentMonth}
 					oninput={() => applyFilters(1)}
-					className="py-2.5 text-xs"
+					className="text-xs"
 				/>
 			</div>
 
@@ -176,7 +176,7 @@
 					bind:value={currentType}
 					options={typeFilterOptions}
 					onchange={() => applyFilters(1)}
-					className="py-2.5 text-xs"
+					className="text-xs"
 				/>
 			</div>
 
@@ -187,7 +187,7 @@
 					bind:value={currentCategory}
 					options={categoryFilterOptions}
 					onchange={() => applyFilters(1)}
-					className="py-2.5 text-xs"
+					className="text-xs"
 				/>
 			</div>
 
@@ -198,7 +198,7 @@
 					bind:value={currentAccount}
 					options={accountFilterOptions}
 					onchange={() => applyFilters(1)}
-					className="py-2.5 text-xs"
+					className="text-xs"
 				/>
 			</div>
 		</div>

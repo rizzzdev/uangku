@@ -7,7 +7,7 @@ export const load: PageServerLoad = async ({ url }) => {
 
 	const paginatedResult = await container.financialService.getTransactions({
 		periodMonth: selectedPeriodKey,
-		limit: 100
+		limit: 5000
 	});
 
 	const categories = await container.financialService.getBudgetCategories();

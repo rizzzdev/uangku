@@ -76,7 +76,7 @@
 				type="month"
 				bind:value={selectedPeriod}
 				oninput={handlePeriodChange}
-				className="w-36 py-2 text-xs"
+				className="w-36 text-xs"
 			/>
 
 			<!-- PDF Export via jspdf Library without native browser print popup -->
@@ -86,7 +86,7 @@
 				disabled={isExporting}
 				isLoading={isExporting}
 				loadingText="Mengekspor..."
-				className="w-36 sm:w-44 justify-center px-4 py-2.5 text-xs flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+				className="w-36 sm:w-44 justify-center px-4 text-xs flex items-center gap-1.5 shadow-xs whitespace-nowrap"
 			>
 				<Icon name="picture_as_pdf" size={16} />
 				<span>Ekspor PDF</span>

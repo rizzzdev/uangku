@@ -39,3 +39,10 @@ export interface PaginatedResult<T> {
 	currentPage: number;
 	recordsPerPage: number;
 }
+
+export interface AnalyticsQueryFilterDTO {
+	periodKey: string; // Format: "YYYY-MM"
+	accountId?: string; // "ALL" or specific account UUID
+	compareMode?: 'MOM' | 'AVG_3M';
+	trendMonths?: 6 | 12;
+}

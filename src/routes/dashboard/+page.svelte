@@ -108,7 +108,7 @@
 				bind:value={selectedPeriodKey}
 				oninput={handlePeriodChange}
 				onchange={handlePeriodChange}
-				className="w-36 py-2 text-xs"
+				className="w-36 text-xs"
 			/>
 		</div>
 	</div>

@@ -383,3 +383,15 @@ export const updateTransactionSchema = createTransactionBaseObject
 export const deleteTransactionSchema = z.object({
 	transactionId: z.string().min(1, { message: 'ID transaksi tidak valid.' })
 });
+
+export const analyticsQueryFilterSchema = z.object({
+	periodKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, {
+		message: 'Format periode analitik harus YYYY-MM.'
+	}),
+	accountId: z.string().optional().default('ALL'),
+	compareMode: z.enum(['MOM', 'AVG_3M']).optional().default('MOM'),
+	trendMonths: z
+		.union([z.literal(6), z.literal(12)])
+		.optional()
+		.default(6)
+});

@@ -8,9 +8,11 @@ import type {
 	DashboardMetricsSummary,
 	DebtRecordEntity,
 	DebtTypeEnum,
+	MonthlyAnalyticsSummary,
 	TransactionEntity
 } from './types';
 import type {
+	AnalyticsQueryFilterDTO,
 	CreateAccountDTO,
 	UpdateAccountDTO,
 	CreateBudgetAllocationDTO,
@@ -34,7 +36,8 @@ import {
 	updateDebtRecordSchema,
 	createTransactionSchema,
 	recordDebtPaymentSchema,
-	updateBudgetCategorySchema
+	updateBudgetCategorySchema,
+	analyticsQueryFilterSchema
 } from './validator';
 
 export class FinancialService {
@@ -193,5 +196,11 @@ export class FinancialService {
 	// Dashboard Aggregation
 	async getDashboardMetrics(periodKey: string): Promise<DashboardMetricsSummary> {
 		return await this.financialPort.getDashboardMetrics(periodKey);
+	}
+
+	// Monthly Transaction Analytics
+	async getMonthlyAnalytics(filter: AnalyticsQueryFilterDTO): Promise<MonthlyAnalyticsSummary> {
+		const validatedFilter = analyticsQueryFilterSchema.parse(filter);
+		return await this.financialPort.getMonthlyAnalytics(validatedFilter);
 	}
 }

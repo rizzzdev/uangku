@@ -32,6 +32,7 @@
 
 	const navigationMenuItems: NavigationMenuItem[] = [
 		{ href: '/dashboard', label: 'Dashboard', icon: 'space_dashboard' },
+		{ href: '/analytics', label: 'Analitik', icon: 'analytics' },
 		{ href: '/transactions', label: 'Transaksi', icon: 'receipt_long' },
 		{ href: '/accounts', label: 'Rekening', icon: 'account_balance_wallet' },
 		{ href: '/budgets', label: 'Budget', icon: 'pie_chart' },

@@ -102,6 +102,12 @@ body {
 	pointer-events: none;
 }
 
+.privacy .chart-sensitive {
+	filter: blur(8px);
+	user-select: none;
+	transition: filter 0.3s ease;
+}
+
 .material-symbols-outlined {
 	font-variation-settings:
 		'FILL' 0,

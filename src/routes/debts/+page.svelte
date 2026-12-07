@@ -1056,7 +1056,7 @@
 					</p>
 					<p class="text-[#8E8B96]">
 						Sisa {targetDebtToDelete?.type === 'RECEIVABLE' ? 'piutang' : 'kewajiban'}:
-						<strong class="text-red-300">
+						<strong class="money text-red-300">
 							{formatRupiah(targetDebtToDelete?.remainingAmount ?? 0)}
 						</strong>. Catatan tidak dapat dihapus jika sudah memiliki riwayat transaksi mutasi
 						terkait demi integritas saldo kas.

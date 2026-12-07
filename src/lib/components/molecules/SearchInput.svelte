@@ -32,7 +32,7 @@
 </script>
 
 <div class="relative w-full max-w-xs {className}">
-	<div class="pointer-events-none absolute top-3 left-3.5 text-[#5E5B66]">
+	<div class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-[#5E5B66]">
 		<Icon name="search" size={18} />
 	</div>
 	<input
@@ -40,13 +40,13 @@
 		{placeholder}
 		bind:value
 		oninput={handleInput}
-		class="w-full rounded-xl border border-white/10 bg-[#1B1B21] py-2.5 pr-9 pl-10 text-sm text-[#F2F0EA] placeholder-[#5E5B66] transition-all duration-200 outline-none focus:border-[#C9A96A] focus:ring-2 focus:ring-[#C9A96A]/20"
+		class="h-10 w-full rounded-xl border border-white/10 bg-[#1B1B21] pr-9 pl-10 text-sm text-[#F2F0EA] placeholder-[#5E5B66] transition-all duration-200 outline-none focus:border-[#C9A96A] focus:ring-2 focus:ring-[#C9A96A]/20"
 	/>
 	{#if value}
 		<button
 			type="button"
 			onclick={handleClear}
-			class="absolute top-2.5 right-3 rounded-md p-0.5 text-[#8E8B96] transition-colors hover:text-[#F2F0EA]"
+			class="absolute inset-y-0 right-3 flex items-center rounded-md p-0.5 text-[#8E8B96] transition-colors hover:text-[#F2F0EA]"
 			title="Bersihkan pencarian"
 		>
 			<Icon name="close" size={16} />

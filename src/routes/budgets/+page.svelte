@@ -236,7 +236,7 @@
 						bind:value={mainPeriodKey}
 						oninput={handleMainPeriodChange}
 						onchange={handleMainPeriodChange}
-						className="w-40 py-1.5 text-xs bg-black/40 border-white/10"
+						className="w-40 text-xs bg-black/40 border-white/10"
 					/>
 					{#if data.currentPeriod}
 						<span
@@ -351,7 +351,9 @@
 				class="mt-3 flex items-center justify-between border-t border-white/[0.05] pt-2 text-xs text-[#8E8B96]"
 			>
 				{#if data.summary.totalTargetIncome > 0}
-					<span>Target: {formatRupiah(data.summary.totalTargetIncome)}</span>
+					<span>
+						Target: <span class="money">{formatRupiah(data.summary.totalTargetIncome)}</span>
+					</span>
 					<span
 						class="font-medium {percentageOfTarget >= 100 ? 'text-emerald-400' : 'text-[#DFC18A]'}"
 					>
@@ -384,7 +386,7 @@
 				class="mt-3 flex items-center justify-between border-t border-white/[0.05] pt-2 text-xs text-[#8E8B96]"
 			>
 				<span>
-					Realisasi: <strong class="text-[#F2F0EA]">
+					Realisasi: <strong class="money text-[#F2F0EA]">
 						{formatRupiah(data.summary.totalSpentInAllocations)}
 					</strong>
 				</span>
@@ -462,7 +464,7 @@
 					<span>Kas masuk mencukupi seluruh kuota & siap ditabung</span>
 				{:else if isFundedByOperatingCash}
 					<span>
-						Didukung Rp {formatRupiah(data.summary.liquidOperatingCash)} saldo kas operasional saat ini
+						Didukung <span class="money">{formatRupiah(data.summary.liquidOperatingCash)}</span> saldo kas operasional saat ini
 					</span>
 				{:else}
 					<span>Kekurangan didukung oleh akumulasi saldo rekening</span>
@@ -491,25 +493,28 @@
 			<div class="min-w-0 flex-1 space-y-1">
 				<p class="font-semibold {isFundedByOperatingCash ? 'text-[#F2F0EA]' : 'text-amber-100'}">
 					{#if isFundedByOperatingCash}
-						Kondisi Anggaran: Didanai Penuh oleh Saldo Kas Operasional ({formatRupiah(
-							data.summary.liquidOperatingCash
-						)})
+						Kondisi Anggaran: Didanai Penuh oleh Saldo Kas Operasional (<span class="money"
+							>{formatRupiah(data.summary.liquidOperatingCash)}</span
+						>)
 					{:else}
-						Kondisi Neraca: Rencana Alokasi Belanja Melebihi Kas Masuk (-{formatRupiah(absBalance)})
+						Kondisi Neraca: Rencana Alokasi Belanja Melebihi Kas Masuk (<span class="money"
+							>-{formatRupiah(absBalance)}</span
+						>)
 					{/if}
 				</p>
 				<p class={isFundedByOperatingCash ? 'text-[#DFC18A]/90' : 'text-amber-200/80'}>
 					{#if isFundedByOperatingCash}
-						Total rencana belanja bulan ini ({formatRupiah(data.summary.totalAllocated)}) sementara
-						didukung penuh oleh akumulasi saldo di dompet & rekening operasional Anda ({formatRupiah(
-							data.summary.liquidOperatingCash
-						)}). Ketika pemasukan baru periode ini dicatatkan, posisi neraca akan otomatis beralih
+						Total rencana belanja bulan ini (<span class="money"
+							>{formatRupiah(data.summary.totalAllocated)}</span
+						>) sementara didukung penuh oleh akumulasi saldo di dompet & rekening operasional Anda (<span
+							class="money">{formatRupiah(data.summary.liquidOperatingCash)}</span
+						>). Ketika pemasukan baru periode ini dicatatkan, posisi neraca akan otomatis beralih
 						menjadi surplus kas masuk.
 					{:else}
 						Total rencana kuota belanja Anda saat ini lebih besar daripada pemasukan riil yang sudah
-						diterima bulan ini. Kekurangan didanai oleh akumulasi saldo rekening berjalan Anda ({formatRupiah(
-							data.summary.liquidOperatingCash
-						)}). Bila seluruh pendapatan bulan ini belum cair, kondisi ini akan berangsur surplus
+						diterima bulan ini. Kekurangan didanai oleh akumulasi saldo rekening berjalan Anda (<span
+							class="money">{formatRupiah(data.summary.liquidOperatingCash)}</span
+						>). Bila seluruh pendapatan bulan ini belum cair, kondisi ini akan berangsur surplus
 						seiring tercatatnya transaksi pemasukan baru.
 					{/if}
 				</p>
@@ -528,14 +533,16 @@
 			</div>
 			<div class="min-w-0 flex-1 space-y-1">
 				<p class="font-semibold text-rose-100">
-					Peringatan Arus Kas Riil: Pengeluaran Melampaui Kas Masuk (-{formatRupiah(
-						Math.abs(data.summary.cashflowBalance)
-					)})
+					Peringatan Arus Kas Riil: Pengeluaran Melampaui Kas Masuk (<span class="money"
+						>-{formatRupiah(Math.abs(data.summary.cashflowBalance))}</span
+					>)
 				</p>
 				<p class="text-rose-200/80">
-					Realisasi belanja kas keluar bulan ini ({formatRupiah(data.summary.realizedExpense)})
-					sudah melebihi uang masuk yang diterima ({formatRupiah(data.summary.realizedIncome)}).
-					Saldo kas bersih operasional Anda berkurang bulan ini.
+					Realisasi belanja kas keluar bulan ini (<span class="money"
+						>{formatRupiah(data.summary.realizedExpense)}</span
+					>) sudah melebihi uang masuk yang diterima (<span class="money"
+						>{formatRupiah(data.summary.realizedIncome)}</span
+					>). Saldo kas bersih operasional Anda berkurang bulan ini.
 				</p>
 			</div>
 		</div>
@@ -912,7 +919,7 @@
 						</strong>.
 					</p>
 					<p class="text-[#8E8B96]">
-						Batas kuota saat ini: <strong class="text-[#DFC18A]">
+						Batas kuota saat ini: <strong class="money text-[#DFC18A]">
 							{formatRupiah(targetAllocationToDelete?.allocatedAmount ?? 0)}
 						</strong>. Kategori tidak akan dihapus, hanya kuota alokasi periode ini yang akan
 						direset.

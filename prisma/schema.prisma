@@ -236,6 +236,8 @@ model Transaction {
   @@index([categoryId])
   @@index([debtRecordId])
   @@index([deletedAt])
+  @@index([createdBy, deletedAt, transactionDate])
+  @@index([createdBy, deletedAt, type, transactionDate])
   @@map("transactions")
 }
 

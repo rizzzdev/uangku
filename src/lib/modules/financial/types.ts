@@ -107,3 +107,146 @@ export interface DashboardMetricsSummary {
 	recentTransactions: TransactionEntity[];
 	budgetAllocations: BudgetAllocationEntity[];
 }
+
+export type AnalyticsComparisonMode = 'MOM' | 'AVG_3M';
+
+export interface AnalyticsPeriodInfo {
+	periodKey: string;
+	periodLabel: string;
+	isCurrentMonth: boolean;
+	currentDayOfMonth: number;
+	totalDaysInMonth: number;
+	comparisonMode: AnalyticsComparisonMode;
+	comparisonLabel: string;
+	isMtdComparison: boolean;
+}
+
+export interface AnalyticsKpiComparison {
+	current: number;
+	previous: number;
+	deltaAmount: number;
+	deltaPercent: number | null;
+}
+
+export interface AnalyticsTypeBreakdownItem {
+	type: TransactionTypeEnum;
+	count: number;
+	totalAmount: number;
+	previousAmount: number;
+	deltaPercent: number | null;
+	shareOfTotalVolume: number;
+}
+
+export interface AnalyticsCategoryBreakdownItem {
+	categoryId: string | null;
+	name: string;
+	flowType: CategoryFlowTypeEnum;
+	categoryType?: ExpenseCategoryTypeEnum | null;
+	incomeType?: IncomeCategoryTypeEnum | null;
+	iconName: string;
+	colorHex: string;
+	amount: number;
+	transactionCount: number;
+	previousAmount: number;
+	deltaPercent: number | null;
+	allocatedAmount: number | null;
+}
+
+export interface AnalyticsDailyPoint {
+	day: number;
+	income: number;
+	expense: number;
+	transfer: number;
+	debtPayment: number;
+	receivableDisbursement: number;
+	receivablePayment: number;
+	cumulativeExpense: number;
+	comparisonCumulativeExpense: number | null;
+}
+
+export interface AnalyticsMonthlyTrendPoint {
+	periodKey: string;
+	label: string;
+	income: number;
+	expense: number;
+	operatingSurplus: number;
+	transferVolume: number;
+	debtPayment: number;
+	receivableDisbursement: number;
+	receivablePayment: number;
+	netCashflow: number;
+	transactionCount: number;
+}
+
+export interface AnalyticsAccountFlowItem {
+	accountId: string;
+	accountName: string;
+	accountType: AccountTypeEnum;
+	currentBalance: number;
+	incomeInflow: number;
+	expenseOutflow: number;
+	transferIn: number;
+	transferOut: number;
+	debtPaymentOut: number;
+	receivableDisbursementOut: number;
+	receivablePaymentIn: number;
+	netFlowInPeriod: number;
+	savingsInterestEarned: number;
+}
+
+export interface AnalyticsTransferRouteItem {
+	fromAccountName: string;
+	toAccountName: string;
+	count: number;
+	totalAmount: number;
+}
+
+export interface AnalyticsTopDescriptionItem {
+	description: string;
+	count: number;
+	totalAmount: number;
+	lastDate: Date;
+	primaryType: TransactionTypeEnum;
+}
+
+export interface MonthlyAnalyticsSummary {
+	periodInfo: AnalyticsPeriodInfo;
+	selectedAccountId: string;
+	totalTransactionsCount: number;
+	kpis: {
+		income: AnalyticsKpiComparison;
+		expense: AnalyticsKpiComparison;
+		operatingSurplus: AnalyticsKpiComparison;
+		savingsRatePercent: number;
+		totalCashInflow: AnalyticsKpiComparison;
+		totalCashOutflow: AnalyticsKpiComparison;
+		netCashflow: AnalyticsKpiComparison;
+		transferVolume: AnalyticsKpiComparison;
+		debtAndReceivableVolume: number;
+		projectedMonthlyIncome: number | null;
+		projectedMonthlyExpense: number | null;
+		totalBudgetAllocated: number;
+	};
+	incomeStructure: {
+		fixedAmount: number;
+		variableAmount: number;
+		uncategorizedAmount: number;
+		targetIncomeFix: number;
+		targetIncomePot: number;
+	};
+	expenseStructure: {
+		mandatoryAmount: number;
+		optionalAmount: number;
+		uncategorizedAmount: number;
+	};
+	typeBreakdown: AnalyticsTypeBreakdownItem[];
+	expenseCategories: AnalyticsCategoryBreakdownItem[];
+	incomeCategories: AnalyticsCategoryBreakdownItem[];
+	dailySeries: AnalyticsDailyPoint[];
+	monthlyTrend: AnalyticsMonthlyTrendPoint[];
+	accountFlows: AnalyticsAccountFlowItem[];
+	transferRoutes: AnalyticsTransferRouteItem[];
+	topExpenses: TransactionEntity[];
+	topDescriptions: AnalyticsTopDescriptionItem[];
+	availablePeriods: string[];
+}

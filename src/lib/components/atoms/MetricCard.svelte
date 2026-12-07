@@ -56,7 +56,7 @@
 					{:else if deltaType === 'negative'}
 						<Icon name="trending_down" size={14} />
 					{/if}
-					<span>{deltaText}</span>
+					<span class={deltaText.includes('Rp') ? 'money' : ''}>{deltaText}</span>
 				</div>
 			{/if}
 		</div>

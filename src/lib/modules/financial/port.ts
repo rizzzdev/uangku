@@ -7,9 +7,11 @@ import type {
 	DashboardMetricsSummary,
 	DebtRecordEntity,
 	DebtTypeEnum,
+	MonthlyAnalyticsSummary,
 	TransactionEntity
 } from './types';
 import type {
+	AnalyticsQueryFilterDTO,
 	CreateAccountDTO,
 	UpdateAccountDTO,
 	CreateBudgetAllocationDTO,
@@ -86,4 +88,7 @@ export interface FinancialDataPort {
 
 	// Dashboard Aggregation
 	getDashboardMetrics(periodKey: string): Promise<DashboardMetricsSummary>;
+
+	// Monthly Transaction Analytics
+	getMonthlyAnalytics(filter: AnalyticsQueryFilterDTO): Promise<MonthlyAnalyticsSummary>;
 }

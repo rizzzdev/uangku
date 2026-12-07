@@ -392,7 +392,10 @@
 						isEditModalOpen = false;
 					} else if (result.type === 'failure') {
 						const failureData = result.data as { errorMessage?: string } | undefined;
-						toast.error(failureData?.errorMessage || 'Gagal memperbarui rekening.', 'Pembaruan Gagal');
+						toast.error(
+							failureData?.errorMessage || 'Gagal memperbarui rekening.',
+							'Pembaruan Gagal'
+						);
 					}
 				};
 			}}
@@ -515,7 +518,10 @@
 						targetAccountToDelete = null;
 					} else if (result.type === 'failure') {
 						const failureData = result.data as { errorMessage?: string } | undefined;
-						toast.error(failureData?.errorMessage || 'Gagal menghapus rekening.', 'Penghapusan Gagal');
+						toast.error(
+							failureData?.errorMessage || 'Gagal menghapus rekening.',
+							'Penghapusan Gagal'
+						);
 					}
 				};
 			}}
@@ -525,13 +531,17 @@
 
 			<div class="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4">
 				<Icon name="warning" size={20} className="text-red-400 shrink-0 mt-0.5" />
-				<div class="text-xs text-[#EAE6DF] space-y-1">
+				<div class="space-y-1 text-xs text-[#EAE6DF]">
 					<p class="font-medium text-red-200">
-						Anda akan menghapus rekening <strong class="text-white">{targetAccountToDelete?.name}</strong>.
+						Anda akan menghapus rekening <strong class="text-white">
+							{targetAccountToDelete?.name}
+						</strong>.
 					</p>
 					<p class="text-[#8E8B96]">
-						Saldo saat ini: <strong class="text-[#DFC18A]">{formatRupiah(targetAccountToDelete?.balance ?? 0)}</strong>.
-						Penghapusan akan ditolak oleh sistem jika rekening ini sudah memiliki catatan riwayat transaksi.
+						Saldo saat ini: <strong class="money text-[#DFC18A]">
+							{formatRupiah(targetAccountToDelete?.balance ?? 0)}
+						</strong>. Penghapusan akan ditolak oleh sistem jika rekening ini sudah memiliki catatan
+						riwayat transaksi.
 					</p>
 				</div>
 			</div>

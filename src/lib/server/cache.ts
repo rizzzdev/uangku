@@ -98,13 +98,76 @@ export class CacheManager {
 
 	static async invalidateUserDashboardCache(userId: string): Promise<void> {
 		try {
-			const patternKey = `cache:dashboard:${userId}:*`;
-			const matchedKeys = await redisClient.keys(patternKey);
-			if (matchedKeys.length > 0) {
-				await redisClient.del(...matchedKeys);
+			const [dashboardKeys, analyticsKeys] = await Promise.all([
+				redisClient.keys(`cache:dashboard:${userId}:*`),
+				redisClient.keys(`cache:analytics:${userId}:*`)
+			]);
+			const allKeys = [...dashboardKeys, ...analyticsKeys];
+			if (allKeys.length > 0) {
+				await redisClient.del(...allKeys);
 			}
 		} catch (caughtError) {
-			console.warn('[Cache] Gagal menginvalidasi dashboard cache:', caughtError);
+			console.warn('[Cache] Gagal menginvalidasi dashboard/analytics cache:', caughtError);
+		}
+	}
+
+	// ==========================================
+	// 2B. Monthly Analytics Cache
+	// ==========================================
+	static async getCachedAnalytics<T>(cacheScopeKey: string): Promise<T | null> {
+		try {
+			const cachedRawData = await redisClient.get(cacheScopeKey);
+			if (!cachedRawData) return null;
+
+			const parsedData = JSON.parse(cachedRawData) as Record<string, unknown>;
+			const reviveTransactionDates = (items: unknown) => {
+				if (!Array.isArray(items)) return;
+				for (const item of items) {
+					if (item && typeof item === 'object' && 'transactionDate' in item) {
+						(item as Record<string, unknown>).transactionDate = new Date(
+							String((item as Record<string, unknown>).transactionDate)
+						);
+					}
+					if (item && typeof item === 'object' && 'createdAt' in item) {
+						(item as Record<string, unknown>).createdAt = new Date(
+							String((item as Record<string, unknown>).createdAt)
+						);
+					}
+					if (item && typeof item === 'object' && 'updatedAt' in item) {
+						(item as Record<string, unknown>).updatedAt = new Date(
+							String((item as Record<string, unknown>).updatedAt)
+						);
+					}
+				}
+			};
+
+			reviveTransactionDates(parsedData.topExpenses);
+			if (Array.isArray(parsedData.topDescriptions)) {
+				for (const item of parsedData.topDescriptions) {
+					if (item && typeof item === 'object' && 'lastDate' in item) {
+						(item as Record<string, unknown>).lastDate = new Date(
+							String((item as Record<string, unknown>).lastDate)
+						);
+					}
+				}
+			}
+
+			return parsedData as T;
+		} catch (caughtError) {
+			console.warn('[Cache] Gagal membaca analytics dari Redis:', caughtError);
+			return null;
+		}
+	}
+
+	static async setCachedAnalytics<T>(
+		cacheScopeKey: string,
+		analyticsData: T,
+		ttlSeconds = DEFAULT_METRICS_CACHE_TTL_SECONDS
+	): Promise<void> {
+		try {
+			await redisClient.set(cacheScopeKey, JSON.stringify(analyticsData), 'EX', ttlSeconds);
+		} catch (caughtError) {
+			console.warn('[Cache] Gagal menyimpan analytics ke Redis:', caughtError);
 		}
 	}
 

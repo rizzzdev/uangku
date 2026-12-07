@@ -23,7 +23,14 @@ export async function executeDailyAccrual(accrualDateString?: string): Promise<{
 }> {
 	const targetDate = accrualDateString ? new Date(accrualDateString) : new Date();
 	const normalizedDateOnly = new Date(
-		Date.UTC(targetDate.getUTCFullYear(), targetDate.getUTCMonth(), targetDate.getUTCDate(), 0, 0, 0)
+		Date.UTC(
+			targetDate.getUTCFullYear(),
+			targetDate.getUTCMonth(),
+			targetDate.getUTCDate(),
+			0,
+			0,
+			0
+		)
 	);
 
 	const activeSavingsAccounts = await prisma.account.findMany({
@@ -183,7 +190,9 @@ export async function executeMonthlySettlement(periodKeyParam?: string): Promise
 		await prisma.$transaction(async (transactionClient) => {
 			const formattedGross = Math.round(totalGrossAccrued).toLocaleString('id-ID');
 			const formattedTax = Math.round(taxAmount).toLocaleString('id-ID');
-			const taxDescription = isSubjectToTax ? `, Pajak PPh 20%: Rp ${formattedTax}` : ', Bebas Pajak';
+			const taxDescription = isSubjectToTax
+				? `, Pajak PPh 20%: Rp ${formattedTax}`
+				: ', Bebas Pajak';
 
 			const createdTransaction = await transactionClient.transaction.create({
 				data: {

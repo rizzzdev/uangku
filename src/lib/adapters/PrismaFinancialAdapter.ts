@@ -11,6 +11,10 @@ import {
 	shiftPeriodKey
 } from '#lib/utils/date';
 import { buildMonthlyAnalyticsFromEntities } from '#lib/modules/financial';
+import {
+	computeEmergencyFundRunway,
+	computeSafeToSpend
+} from '#lib/modules/financial/insights-helper';
 import type {
 	AnalyticsQueryFilterDTO,
 	MonthlyAnalyticsSummary,
@@ -2095,6 +2099,33 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 		const autoSweepTargetAccountName = resolvedBudgetPeriod?.autoSweepAccount?.name || null;
 		const budgetAllocations = await this.listBudgetAllocations(periodKey);
 
+		const totalInvestments = accountEntities
+			.filter((accountEntity) => accountEntity.type === 'INVESTMENT')
+			.reduce((runningTotal, accountEntity) => runningTotal + accountEntity.balance, 0);
+
+		const mappedActiveDebts = activeDebtRecords.map((debtRecord) => ({
+			type: debtRecord.type,
+			status: debtRecord.status,
+			remainingAmount: Number(debtRecord.remainingAmount),
+			dueDate: debtRecord.dueDate
+		}));
+
+		const safeToSpendMetrics = computeSafeToSpend(
+			accountEntities,
+			budgetAllocations,
+			mappedActiveDebts,
+			endDateTime
+		);
+
+		const mandatoryMonthlyBaseline = budgetAllocations
+			.filter((allocationItem) => allocationItem.category?.categoryType === 'MANDATORY')
+			.reduce((runningTotal, allocationItem) => runningTotal + allocationItem.allocatedAmount, 0);
+
+		const emergencyRunway = computeEmergencyFundRunway(
+			totalSavings,
+			mandatoryMonthlyBaseline > 0 ? mandatoryMonthlyBaseline : monthlyExpense
+		);
+
 		const compiledDashboardSummary: DashboardMetricsSummary = {
 			netWorth,
 			monthlyIncome,
@@ -2102,12 +2133,17 @@ export class PrismaFinancialAdapter implements FinancialDataPort {
 			monthlySurplus: monthlyIncome - monthlyExpense,
 			mainAccountBalance: mainAccount ? mainAccount.balance : 0,
 			totalSavings,
+			totalInvestments,
 			savingsWeightedInterestRate,
 			savingsAccountsCount,
 			activeDebtsCount: activeDebtRecords.length,
 			totalRemainingDebt,
 			activeReceivablesCount: activeReceivableRecords.length,
 			totalRemainingReceivable,
+			safeToSpend: safeToSpendMetrics.safeToSpend,
+			remainingMandatoryBudget: safeToSpendMetrics.remainingMandatoryBudget,
+			upcomingDebtDue: safeToSpendMetrics.upcomingDebtDue,
+			emergencyRunwayMonths: emergencyRunway.runwayMonths,
 			autoSweepTargetAccountName,
 			recentTransactions,
 			budgetAllocations

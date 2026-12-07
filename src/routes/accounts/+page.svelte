@@ -16,7 +16,7 @@
 
 	// Create Form State
 	let accountName = $state('');
-	let accountType = $state<'CASH' | 'REGULAR' | 'SAVINGS'>('REGULAR');
+	let accountType = $state<'CASH' | 'REGULAR' | 'SAVINGS' | 'INVESTMENT'>('REGULAR');
 	let initialBalance = $state('');
 	let accountNumber = $state('');
 	let interestRatePa = $state('2.5');
@@ -25,7 +25,7 @@
 	// Edit Form State
 	let editingAccountId = $state('');
 	let editAccountName = $state('');
-	let editAccountType = $state<'CASH' | 'REGULAR' | 'SAVINGS'>('REGULAR');
+	let editAccountType = $state<'CASH' | 'REGULAR' | 'SAVINGS' | 'INVESTMENT'>('REGULAR');
 	let editBalance = $state('');
 	let editAccountNumber = $state('');
 	let editInterestRatePa = $state('');
@@ -101,7 +101,8 @@
 			icon: 'account_balance_wallet',
 			badge: 'gold' as const
 		},
-		SAVINGS: { label: 'Rekening Tabungan', icon: 'savings', badge: 'income' as const }
+		SAVINGS: { label: 'Rekening Tabungan', icon: 'savings', badge: 'income' as const },
+		INVESTMENT: { label: 'Investasi & Aset', icon: 'trending_up', badge: 'gold' as const }
 	};
 </script>
 
@@ -300,6 +301,7 @@
 						options={[
 							{ value: 'REGULAR', label: 'Operasional / Bank' },
 							{ value: 'SAVINGS', label: 'Tabungan (Berbunga)' },
+							{ value: 'INVESTMENT', label: 'Investasi / Aset' },
 							{ value: 'CASH', label: 'Dompet Tunai' }
 						]}
 					/>
@@ -426,6 +428,7 @@
 						options={[
 							{ value: 'REGULAR', label: 'Operasional / Bank' },
 							{ value: 'SAVINGS', label: 'Tabungan (Berbunga)' },
+							{ value: 'INVESTMENT', label: 'Investasi / Aset' },
 							{ value: 'CASH', label: 'Dompet Tunai' }
 						]}
 					/>

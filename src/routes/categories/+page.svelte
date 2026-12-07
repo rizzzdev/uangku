@@ -298,7 +298,9 @@
 				isSubmitting = false;
 				if (result.type === 'success') {
 					toast.success(
-						editingCategoryId ? 'Kategori berhasil diperbarui.' : 'Kategori baru berhasil ditambahkan.',
+						editingCategoryId
+							? 'Kategori berhasil diperbarui.'
+							: 'Kategori baru berhasil ditambahkan.',
 						'Kategori Tersimpan'
 					);
 					isAddEditModalOpen = false;
@@ -487,7 +489,10 @@
 						deletingCategory = null;
 					} else if (result.type === 'failure') {
 						const failureData = result.data as { errorMessage?: string } | undefined;
-						toast.error(failureData?.errorMessage || 'Gagal menghapus kategori.', 'Penghapusan Gagal');
+						toast.error(
+							failureData?.errorMessage || 'Gagal menghapus kategori.',
+							'Penghapusan Gagal'
+						);
 					}
 				};
 			}}

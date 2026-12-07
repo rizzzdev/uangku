@@ -108,7 +108,10 @@
 					isSubmitting = false;
 					if (result.type === 'failure') {
 						const failureData = result.data as { errorMessage?: string } | undefined;
-						toast.error(failureData?.errorMessage || 'Pendaftaran gagal. Periksa data Anda.', 'Registrasi Gagal');
+						toast.error(
+							failureData?.errorMessage || 'Pendaftaran gagal. Periksa data Anda.',
+							'Registrasi Gagal'
+						);
 					}
 				};
 			}}

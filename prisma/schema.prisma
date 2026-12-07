@@ -50,6 +50,29 @@ enum AccountType {
   CASH         // Dompet Tunai
   REGULAR      // Rekening Bank Operasional
   SAVINGS      // Rekening Tabungan / Dana Darurat
+  INVESTMENT   // Rekening Investasi / Aset (Reksadana, Emas, Saham, SBN)
+}
+
+enum RecurrenceFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum NotificationType {
+  BUDGET_WARN_85
+  BUDGET_OVER_100
+  DEBT_DUE
+  RECURRING_DUE
+  AUTO_SWEEP_DONE
+  SYSTEM
+}
+
+enum LedgerRole {
+  OWNER
+  EDITOR
+  VIEWER
 }
 
 enum DebtStatus {
@@ -74,8 +97,9 @@ model User {
   username     String
   passwordHash String    @map("password_hash")
   fullName     String?   @map("full_name")
-  theme        String    @default("dark")
-  privacyMode  Boolean   @default(false) @map("privacy_mode")
+  theme               String    @default("dark")
+  privacyMode         Boolean   @default(false) @map("privacy_mode")
+  budgetCycleStartDay Int       @default(1) @map("budget_cycle_start_day")
 
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -84,7 +108,11 @@ model User {
   updatedBy    String?   @map("updated_by")
   deletedBy    String?   @map("deleted_by")
 
-  sessions     Session[]
+  sessions          Session[]
+  notifications     Notification[]
+  netWorthSnapshots NetWorthSnapshot[]
+  ownedLedgers      SharedLedger[]
+  ledgerMemberships SharedLedgerMember[]
 
   // Partial Unique Index:
   // CREATE UNIQUE INDEX users_username_active_idx ON users (username) WHERE deleted_at IS NULL;
@@ -124,11 +152,15 @@ model Account {
   updatedBy        String?       @map("updated_by")
   deletedBy        String?       @map("deleted_by")
 
-  interestCategory BudgetCategory? @relation("AccountInterestCategory", fields: [interestCategoryId], references: [id], onDelete: SetNull)
-  transactions     Transaction[] @relation("AccountTransactions")
-  transfersTo      Transaction[] @relation("TransferToAccount")
-  budgetPeriodsAutoSweep BudgetPeriod[] @relation("BudgetPeriodAutoSweepAccount")
-  interestAccruals SavingsInterestAccrual[]
+  interestCategory       BudgetCategory?          @relation("AccountInterestCategory", fields: [interestCategoryId], references: [id], onDelete: SetNull)
+  transactions           Transaction[]            @relation("AccountTransactions")
+  transfersTo            Transaction[]            @relation("TransferToAccount")
+  budgetPeriodsAutoSweep BudgetPeriod[]           @relation("BudgetPeriodAutoSweepAccount")
+  interestAccruals       SavingsInterestAccrual[]
+  savingsGoals           SavingsGoal[]
+  recurringTransactions  RecurringTransaction[]   @relation("RecurringAccount")
+  recurringTransfersTo   RecurringTransaction[]   @relation("RecurringTransferToAccount")
+  categorizationRules    CategorizationRule[]
 
   @@index([deletedAt])
   @@map("accounts")
@@ -140,7 +172,9 @@ model BudgetPeriod {
   targetIncomeFix  Decimal            @default(0.00) @map("target_income_fix") @db.Decimal(14, 2)
   targetIncomePot  Decimal            @default(0.00) @map("target_income_pot") @db.Decimal(14, 2)
   autoSweepAccountId String?          @map("auto_sweep_account_id")
-  notes            String?
+  autoSweptAt        DateTime?          @map("auto_swept_at") @db.Timestamptz(3)
+  autoSweptAmount    Decimal?           @map("auto_swept_amount") @db.Decimal(14, 2)
+  notes              String?
 
   createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -174,9 +208,12 @@ model BudgetCategory {
   updatedBy        String?             @map("updated_by")
   deletedBy        String?             @map("deleted_by")
 
-  allocations      BudgetAllocation[]
-  transactions     Transaction[]
-  accountsWithInterest Account[] @relation("AccountInterestCategory")
+  allocations           BudgetAllocation[]
+  transactions          Transaction[]
+  accountsWithInterest  Account[]              @relation("AccountInterestCategory")
+  recurringTransactions RecurringTransaction[]
+  transactionSplits     TransactionSplit[]
+  categorizationRules   CategorizationRule[]
 
   @@index([deletedAt])
   @@map("budget_categories")
@@ -187,6 +224,8 @@ model BudgetAllocation {
   periodId         String         @map("period_id")
   categoryId       String         @map("category_id")
   allocatedAmount  Decimal        @map("allocated_amount") @db.Decimal(14, 2)
+  rolloverUnused   Boolean        @default(false) @map("rollover_unused")
+  carryoverAmount  Decimal        @default(0.00) @map("carryover_amount") @db.Decimal(14, 2)
 
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -211,8 +250,9 @@ model Transaction {
   accountId        String          @map("account_id")
   toAccountId      String?         @map("to_account_id")
   categoryId       String?         @map("category_id")
-  debtRecordId     String?         @map("debt_record_id")
-  type             TransactionType
+  debtRecordId        String?         @map("debt_record_id")
+  recurringTemplateId String?         @map("recurring_template_id")
+  type                TransactionType
   amount           Decimal         @db.Decimal(14, 2)
   transactionDate  DateTime        @map("transaction_date") @db.Timestamptz(3)
   description      String
@@ -225,16 +265,20 @@ model Transaction {
   updatedBy        String?         @map("updated_by")
   deletedBy        String?         @map("deleted_by")
 
-  account          Account         @relation("AccountTransactions", fields: [accountId], references: [id])
-  toAccount        Account?        @relation("TransferToAccount", fields: [toAccountId], references: [id])
-  category         BudgetCategory? @relation(fields: [categoryId], references: [id])
-  debtRecord       DebtRecord?     @relation(fields: [debtRecordId], references: [id])
-  interestAccruals SavingsInterestAccrual[]
+  account           Account                  @relation("AccountTransactions", fields: [accountId], references: [id])
+  toAccount         Account?                 @relation("TransferToAccount", fields: [toAccountId], references: [id])
+  category          BudgetCategory?          @relation(fields: [categoryId], references: [id])
+  debtRecord        DebtRecord?              @relation(fields: [debtRecordId], references: [id])
+  recurringTemplate RecurringTransaction?    @relation(fields: [recurringTemplateId], references: [id], onDelete: SetNull)
+  interestAccruals  SavingsInterestAccrual[]
+  splits            TransactionSplit[]
+  tags              TransactionTag[]
 
   @@index([transactionDate])
   @@index([accountId])
   @@index([categoryId])
   @@index([debtRecordId])
+  @@index([recurringTemplateId])
   @@index([deletedAt])
   @@index([createdBy, deletedAt, transactionDate])
   @@index([createdBy, deletedAt, type, transactionDate])
@@ -247,6 +291,8 @@ model DebtRecord {
   creditorName     String          @map("creditor_name")
   principalAmount  Decimal         @map("principal_amount") @db.Decimal(14, 2)
   remainingAmount  Decimal         @map("remaining_amount") @db.Decimal(14, 2)
+  interestRatePa   Decimal?        @map("interest_rate_pa") @db.Decimal(5, 2)
+  minimumPayment   Decimal?        @map("minimum_payment") @db.Decimal(14, 2)
   dueDate          DateTime?       @map("due_date") @db.Timestamptz(3)
   status           DebtStatus      @default(UNPAID)
   notes            String?
@@ -304,4 +350,192 @@ model SavingsInterestAccrual {
   @@unique([accountId, accrualDate])
   @@index([posted])
   @@map("savings_interest_accruals")
+}
+
+// ==========================================
+// GAP FEATURES: RECURRING, GOALS, SPLITS, TAGS, RULES, NOTIFICATIONS, NET WORTH, SHARED LEDGER
+// ==========================================
+
+model RecurringTransaction {
+  id             String              @id @default(uuid())
+  accountId      String              @map("account_id")
+  toAccountId    String?             @map("to_account_id")
+  categoryId     String?             @map("category_id")
+  type           TransactionType
+  amount         Decimal             @db.Decimal(14, 2)
+  description    String
+  frequency      RecurrenceFrequency @default(MONTHLY)
+  nextRunDate    DateTime            @map("next_run_date") @db.Timestamptz(3)
+  lastRunDate    DateTime?           @map("last_run_date") @db.Timestamptz(3)
+  autoCreate     Boolean             @default(true) @map("auto_create")
+  isSubscription Boolean             @default(false) @map("is_subscription")
+  isActive       Boolean             @default(true) @map("is_active")
+
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?           @map("deleted_at") @db.Timestamptz(3)
+  createdBy      String?             @map("created_by")
+  updatedBy      String?             @map("updated_by")
+  deletedBy      String?             @map("deleted_by")
+
+  account        Account             @relation("RecurringAccount", fields: [accountId], references: [id])
+  toAccount      Account?            @relation("RecurringTransferToAccount", fields: [toAccountId], references: [id])
+  category       BudgetCategory?     @relation(fields: [categoryId], references: [id])
+  transactions   Transaction[]
+
+  @@index([createdBy, deletedAt, isActive, nextRunDate])
+  @@map("recurring_transactions")
+}
+
+model SavingsGoal {
+  id            String    @id @default(uuid())
+  accountId     String    @map("account_id")
+  name          String
+  targetAmount  Decimal   @map("target_amount") @db.Decimal(14, 2)
+  currentAmount Decimal   @default(0.00) @map("current_amount") @db.Decimal(14, 2)
+  targetDate    DateTime? @map("target_date") @db.Timestamptz(3)
+  iconName      String    @default("savings") @map("icon_name")
+  colorHex      String    @default("#C9A96A") @map("color_hex")
+  isEmergency   Boolean   @default(false) @map("is_emergency")
+  isCompleted   Boolean   @default(false) @map("is_completed")
+
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy     String?   @map("created_by")
+  updatedBy     String?   @map("updated_by")
+  deletedBy     String?   @map("deleted_by")
+
+  account       Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([createdBy, deletedAt])
+  @@index([accountId])
+  @@map("savings_goals")
+}
+
+model TransactionSplit {
+  id            String         @id @default(uuid())
+  transactionId String         @map("transaction_id")
+  categoryId    String         @map("category_id")
+  amount        Decimal        @db.Decimal(14, 2)
+  notes         String?
+
+  transaction   Transaction    @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  category      BudgetCategory @relation(fields: [categoryId], references: [id])
+
+  @@index([transactionId])
+  @@index([categoryId])
+  @@map("transaction_splits")
+}
+
+model Tag {
+  id          String           @id @default(uuid())
+  name        String
+  colorHex    String           @default("#7FB4E8") @map("color_hex")
+
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  createdBy   String?          @map("created_by")
+
+  transactions TransactionTag[]
+
+  @@index([createdBy, deletedAt])
+  @@map("tags")
+}
+
+model TransactionTag {
+  transactionId String      @map("transaction_id")
+  tagId         String      @map("tag_id")
+
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  tag           Tag         @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([transactionId, tagId])
+  @@index([tagId])
+  @@map("transaction_tags")
+}
+
+model CategorizationRule {
+  id         String           @id @default(uuid())
+  keyword    String
+  categoryId String           @map("category_id")
+  accountId  String?          @map("account_id")
+  flowType   CategoryFlowType @default(EXPENSE) @map("flow_type")
+  priority   Int              @default(0)
+
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt  DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  createdBy  String?          @map("created_by")
+
+  category   BudgetCategory   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  account    Account?         @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([createdBy, deletedAt, priority])
+  @@map("categorization_rules")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String           @map("user_id")
+  type      NotificationType @default(SYSTEM)
+  title     String
+  message   String
+  actionUrl String?          @map("action_url")
+  dedupeKey String?          @map("dedupe_key")
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@index([userId, dedupeKey])
+  @@map("notifications")
+}
+
+model NetWorthSnapshot {
+  id               String   @id @default(uuid())
+  userId           String   @map("user_id")
+  periodKey        String   @map("period_key")
+  totalAssets      Decimal  @map("total_assets") @db.Decimal(14, 2)
+  totalLiabilities Decimal  @map("total_liabilities") @db.Decimal(14, 2)
+  netWorth         Decimal  @map("net_worth") @db.Decimal(14, 2)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodKey])
+  @@index([userId, periodKey])
+  @@map("net_worth_snapshots")
+}
+
+model SharedLedger {
+  id        String               @id @default(uuid())
+  name      String
+  ownerId   String               @map("owner_id")
+  createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime?            @map("deleted_at") @db.Timestamptz(3)
+
+  owner     User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members   SharedLedgerMember[]
+
+  @@index([ownerId, deletedAt])
+  @@map("shared_ledgers")
+}
+
+model SharedLedgerMember {
+  id        String       @id @default(uuid())
+  ledgerId  String       @map("ledger_id")
+  userId    String       @map("user_id")
+  role      LedgerRole   @default(EDITOR)
+  joinedAt  DateTime     @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  ledger    SharedLedger @relation(fields: [ledgerId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([ledgerId, userId])
+  @@index([userId])
+  @@map("shared_ledger_members")
 }

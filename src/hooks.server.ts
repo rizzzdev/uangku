@@ -106,10 +106,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	// If user is already authenticated and accessing login or register, redirect to dashboard
-	if (
-		resolvedUserId &&
-		(requestPath === '/auth/login' || requestPath === '/auth/register')
-	) {
+	if (resolvedUserId && (requestPath === '/auth/login' || requestPath === '/auth/register')) {
 		return new Response(null, {
 			status: 303,
 			headers: { Location: '/dashboard' }

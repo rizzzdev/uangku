@@ -162,3 +162,57 @@ export function formatPeriodLabelIndonesian(periodKey: string, short: boolean = 
 	}
 	return `${INDONESIAN_MONTH_NAMES[month - 1]} ${year}`;
 }
+
+/**
+ * Menghitung rentang tanggal UTC untuk siklus anggaran kustom (misal tanggal gajian ke-25:
+ * periode "2026-12" berjalan dari 25 Nov 2026 00:00 WIB s.d. 24 Des 2026 23:59:59 WIB).
+ * Jika cycleStartDay <= 1, otomatis memakai bulan kalender standar (tanggal 1 s.d. akhir bulan).
+ */
+export function getCustomCyclePeriodDateRange(
+	periodKey: string,
+	cycleStartDay: number = 1,
+	tzOffsetHours: number = DEFAULT_TIMEZONE_OFFSET_HOURS
+): { startDateTime: Date; endDateTime: Date } {
+	const clampedStartDay = Math.max(1, Math.min(28, Math.floor(cycleStartDay)));
+	if (clampedStartDay === 1) {
+		return getLocalPeriodDateRange(periodKey, tzOffsetHours);
+	}
+
+	const { year, month } = parsePeriodKey(periodKey);
+	const offsetMillis = tzOffsetHours * 3600_000;
+
+	const prevPeriodKey = shiftPeriodKey(periodKey, -1);
+	const prevParsed = parsePeriodKey(prevPeriodKey);
+	const prevMonthDays = getDaysInPeriod(prevPeriodKey);
+	const effectivePrevStartDay = Math.min(clampedStartDay, prevMonthDays);
+
+	const currentMonthDays = getDaysInPeriod(periodKey);
+	const effectiveEndDay = Math.min(clampedStartDay - 1, currentMonthDays);
+
+	const startDateTime = new Date(
+		Date.UTC(prevParsed.year, prevParsed.month - 1, effectivePrevStartDay, 0, 0, 0, 0) -
+			offsetMillis
+	);
+	const endDateTime = new Date(
+		Date.UTC(year, month - 1, effectiveEndDay, 23, 59, 59, 999) - offsetMillis
+	);
+
+	return { startDateTime, endDateTime };
+}
+
+/**
+ * Menentukan periodKey (YYYY-MM) dari suatu tanggal berdasarkan tanggal awal siklus gajian.
+ */
+export function getCustomCyclePeriodKey(
+	dateInput: Date | string,
+	cycleStartDay: number = 1,
+	tzOffsetHours: number = DEFAULT_TIMEZONE_OFFSET_HOURS
+): string {
+	const clampedStartDay = Math.max(1, Math.min(28, Math.floor(cycleStartDay)));
+	const baseKey = getLocalPeriodKey(dateInput, tzOffsetHours);
+	if (clampedStartDay === 1) {
+		return baseKey;
+	}
+	const localDay = getLocalDayOfMonth(dateInput, tzOffsetHours);
+	return localDay >= clampedStartDay ? shiftPeriodKey(baseKey, 1) : baseKey;
+}

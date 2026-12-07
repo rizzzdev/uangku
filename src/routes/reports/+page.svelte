@@ -79,6 +79,14 @@
 				className="w-36 text-xs"
 			/>
 
+			<a
+				href="/api/export/transactions?format=csv&month={selectedPeriod}"
+				class="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#17171C] px-3 py-2.5 text-xs font-semibold text-[#F2F0EA] transition-colors hover:bg-white/5 whitespace-nowrap"
+			>
+				<Icon name="table_view" size={16} />
+				<span>Ekspor CSV</span>
+			</a>
+
 			<!-- PDF Export via jspdf Library without native browser print popup -->
 			<Button
 				variant="primary"

@@ -36,6 +36,8 @@
 		{ href: '/transactions', label: 'Transaksi', icon: 'receipt_long' },
 		{ href: '/accounts', label: 'Rekening', icon: 'account_balance_wallet' },
 		{ href: '/budgets', label: 'Budget', icon: 'pie_chart' },
+		{ href: '/goals', label: 'Target & Kantong', icon: 'flag' },
+		{ href: '/recurring', label: 'Rutin & Langganan', icon: 'event_repeat' },
 		{ href: '/categories', label: 'Kategori', icon: 'category' },
 		{ href: '/debts', label: 'Utang & Piutang', icon: 'account_balance' },
 		{ href: '/reports', label: 'Rekap & Laporan', icon: 'summarize' },

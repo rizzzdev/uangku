@@ -35,6 +35,43 @@
 	}
 
 	let isMobileDrawerOpen = $state(false);
+	let isNotifOpen = $state(false);
+	let unreadCount = $state(0);
+	let notifications = $state<
+		Array<{ id: string; title: string; message: string; actionUrl?: string | null; isRead: boolean }>
+	>([]);
+
+	async function loadNotifications(): Promise<void> {
+		try {
+			const resp = await fetch('/api/notifications');
+			if (resp.ok) {
+				const json = (await resp.json()) as {
+					notifications: typeof notifications;
+					unreadCount: number;
+				};
+				notifications = json.notifications;
+				unreadCount = json.unreadCount;
+			}
+		} catch {
+			// Abaikan jika offline
+		}
+	}
+
+	async function markAllRead(): Promise<void> {
+		try {
+			await fetch('/api/notifications', { method: 'POST', body: '{}' });
+			notifications = notifications.map((n) => ({ ...n, isRead: true }));
+			unreadCount = 0;
+		} catch {
+			// Abaikan
+		}
+	}
+
+	$effect(() => {
+		if (typeof window !== 'undefined') {
+			void loadNotifications();
+		}
+	});
 
 	const currentPath = $derived(page.url.pathname);
 
@@ -43,6 +80,8 @@
 		{ href: '/transactions', label: 'Transaksi', icon: 'receipt_long' },
 		{ href: '/accounts', label: 'Rekening', icon: 'account_balance_wallet' },
 		{ href: '/budgets', label: 'Budget', icon: 'pie_chart' },
+		{ href: '/goals', label: 'Target & Kantong', icon: 'flag' },
+		{ href: '/recurring', label: 'Rutin & Langganan', icon: 'event_repeat' },
 		{ href: '/categories', label: 'Kategori', icon: 'category' },
 		{ href: '/debts', label: 'Utang & Piutang', icon: 'account_balance' },
 		{ href: '/reports', label: 'Rekap & Laporan', icon: 'summarize' },
@@ -90,6 +129,65 @@
 
 		<!-- Desktop Right Controls -->
 		<div class="hidden items-center gap-2.5 md:flex">
+			<!-- Notification Bell -->
+			<div class="relative">
+				<button
+					type="button"
+					onclick={() => {
+						isNotifOpen = !isNotifOpen;
+						if (isNotifOpen) void loadNotifications();
+					}}
+					class="relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[#17171C] text-[#8E8B96] transition-colors hover:bg-white/5 hover:text-[#F2F0EA]"
+					title="Notifikasi & Peringatan"
+				>
+					<Icon name="notifications" size={18} />
+					{#if unreadCount > 0}
+						<span
+							class="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white"
+						>
+							{unreadCount}
+						</span>
+					{/if}
+				</button>
+
+				{#if isNotifOpen}
+					<div
+						class="absolute right-0 mt-2 w-80 rounded-2xl border border-white/10 bg-[#15151A] p-3 shadow-2xl z-50"
+					>
+						<div class="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
+							<span class="text-xs font-semibold text-[#F2F0EA]">Notifikasi Proaktif</span>
+							{#if unreadCount > 0}
+								<button
+									type="button"
+									onclick={markAllRead}
+									class="cursor-pointer text-[11px] text-[#C9A96A] hover:underline"
+								>
+									Tandai dibaca
+								</button>
+							{/if}
+						</div>
+						<div class="max-h-64 space-y-2 overflow-y-auto">
+							{#if notifications.length === 0}
+								<p class="py-4 text-center text-xs text-[#8E8B96]">Tidak ada notifikasi.</p>
+							{:else}
+								{#each notifications as notif (notif.id)}
+									<a
+										href={notif.actionUrl || '/dashboard'}
+										onclick={() => (isNotifOpen = false)}
+										class="block rounded-xl border border-white/5 p-2.5 text-xs transition-colors hover:bg-white/5 {notif.isRead
+											? 'opacity-60'
+											: 'bg-[#C9A96A]/5 border-[#C9A96A]/20'}"
+									>
+										<div class="font-semibold text-[#F2F0EA]">{notif.title}</div>
+										<div class="mt-0.5 text-[11px] text-[#8E8B96]">{notif.message}</div>
+									</a>
+								{/each}
+							{/if}
+						</div>
+					</div>
+				{/if}
+			</div>
+
 			<!-- Privacy Toggle -->
 			<button
 				type="button"

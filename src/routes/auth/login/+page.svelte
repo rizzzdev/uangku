@@ -87,7 +87,10 @@
 					isSubmitting = false;
 					if (result.type === 'failure') {
 						const failureData = result.data as { errorMessage?: string } | undefined;
-						toast.error(failureData?.errorMessage || 'Login gagal. Periksa username dan kata sandi.', 'Autentikasi Gagal');
+						toast.error(
+							failureData?.errorMessage || 'Login gagal. Periksa username dan kata sandi.',
+							'Autentikasi Gagal'
+						);
 					}
 				};
 			}}

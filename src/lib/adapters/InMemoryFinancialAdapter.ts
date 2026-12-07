@@ -1,4 +1,8 @@
 import { getCurrentPeriodKey } from '#lib/utils/date';
+import {
+	computeEmergencyFundRunway,
+	computeSafeToSpend
+} from '#lib/modules/financial/insights-helper';
 import type {
 	FinancialDataPort,
 	AccountEntity,
@@ -1298,6 +1302,23 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			: null;
 		const autoSweepTargetAccountName = sweepTargetAccount ? sweepTargetAccount.name : null;
 
+		const totalInvestments = this.accounts
+			.filter((acc) => acc.type === 'INVESTMENT')
+			.reduce((sum, acc) => sum + acc.balance, 0);
+		const safeToSpendMetrics = computeSafeToSpend(
+			this.accounts,
+			allocations,
+			activeDebts,
+			new Date(`${periodKey}-28T23:59:59.999Z`)
+		);
+		const mandatoryBaseline = allocations
+			.filter((alloc) => alloc.category?.categoryType === 'MANDATORY')
+			.reduce((sum, alloc) => sum + alloc.allocatedAmount, 0);
+		const emergencyRunway = computeEmergencyFundRunway(
+			totalSavings,
+			mandatoryBaseline > 0 ? mandatoryBaseline : monthlyExpense
+		);
+
 		return {
 			netWorth,
 			monthlyIncome,
@@ -1305,12 +1326,17 @@ export class InMemoryFinancialAdapter implements FinancialDataPort {
 			monthlySurplus: monthlyIncome - monthlyExpense,
 			mainAccountBalance: mainAccount ? mainAccount.balance : 0,
 			totalSavings,
+			totalInvestments,
 			savingsWeightedInterestRate: 2.5,
 			savingsAccountsCount: 1,
 			activeDebtsCount: activeDebts.length,
 			totalRemainingDebt,
 			activeReceivablesCount: activeReceivables.length,
 			totalRemainingReceivable,
+			safeToSpend: safeToSpendMetrics.safeToSpend,
+			remainingMandatoryBudget: safeToSpendMetrics.remainingMandatoryBudget,
+			upcomingDebtDue: safeToSpendMetrics.upcomingDebtDue,
+			emergencyRunwayMonths: emergencyRunway.runwayMonths,
 			autoSweepTargetAccountName,
 			recentTransactions,
 			budgetAllocations: allocations

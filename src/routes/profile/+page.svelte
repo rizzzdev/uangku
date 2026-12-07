@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Button, Card, Icon, Input } from '#lib/components/atoms';
+	import { Button, Card, Icon, Input, Select } from '#lib/components/atoms';
 	import { FormField } from '#lib/components/molecules';
 	import { toast } from '#lib/stores/toast';
 	import { validateFieldValue } from '#lib/utils/validation';
@@ -111,7 +111,7 @@
 						<h2 class="truncate font-display text-lg font-semibold text-[#F2F0EA]">
 							{fullName || username}
 						</h2>
-						<p class="truncate text-xs text-[#DFC18A] font-mono">@{username}</p>
+						<p class="truncate font-mono text-xs text-[#DFC18A]">@{username}</p>
 						<span
 							class="mt-1.5 inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400"
 						>
@@ -179,7 +179,7 @@
 				</form>
 			</div>
 
-			<div class="mt-6 border-t border-white/[0.07] pt-4 flex justify-end">
+			<div class="mt-6 flex justify-end border-t border-white/[0.07] pt-4">
 				<Button
 					type="submit"
 					form="update-profile-form"
@@ -298,11 +298,7 @@
 					</FormField>
 
 					<!-- Konfirmasi Kata Sandi Baru -->
-					<FormField
-						label="Konfirmasi Kata Sandi Baru"
-						htmlFor="confirm-password"
-						required={true}
-					>
+					<FormField label="Konfirmasi Kata Sandi Baru" htmlFor="confirm-password" required={true}>
 						<div class="relative">
 							<Input
 								id="confirm-password"
@@ -329,7 +325,7 @@
 				</form>
 			</div>
 
-			<div class="mt-6 border-t border-white/[0.07] pt-4 flex justify-end">
+			<div class="mt-6 flex justify-end border-t border-white/[0.07] pt-4">
 				<Button
 					type="submit"
 					form="change-password-form"
@@ -347,6 +343,86 @@
 					<Icon name="key" size={16} />
 					<span>Perbarui Kata Sandi</span>
 				</Button>
+			</div>
+		</Card>
+	</div>
+
+	<!-- Section 3: Siklus Gajian, Aturan Auto-Kategorisasi & Backup Data -->
+	<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+		<Card className="p-6 space-y-5">
+			<div>
+				<h2 class="font-display text-lg font-semibold text-[#F2F0EA]">
+					Siklus Gajian &amp; Portabilitas Data
+				</h2>
+				<p class="mt-1 text-xs text-[#8E8B96]">
+					Sesuaikan tanggal mulai siklus anggaran (misal gajian tgl 25) dan unduh salinan data lengkap Anda.
+				</p>
+			</div>
+
+			<form method="POST" action="?/updateCycleDay" use:enhance class="flex items-end gap-3">
+				<div class="flex-1">
+					<FormField label="Tanggal Mulai Siklus Anggaran (1–28)" htmlFor="cycle-start-day">
+						<Input
+							id="cycle-start-day"
+							name="budgetCycleStartDay"
+							type="number"
+							value={String(data.budgetCycleStartDay)}
+							className="text-xs"
+						/>
+					</FormField>
+				</div>
+				<Button type="submit" variant="primary" className="text-xs py-2.5">Simpan Siklus</Button>
+			</form>
+
+			<div class="border-t border-white/10 pt-4 flex items-center justify-between gap-3">
+				<div class="text-xs text-[#8E8B96]">
+					Unduh seluruh rekening, kategori, budget, transaksi, dan utang/piutang dalam format JSON.
+				</div>
+				<a
+					href="/api/export/backup"
+					class="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#C9A96A]/40 bg-[#C9A96A]/10 px-3.5 py-2 text-xs font-semibold text-[#DFC18A] hover:bg-[#C9A96A]/20"
+				>
+					<Icon name="download" size={16} />
+					<span>Backup JSON</span>
+				</a>
+			</div>
+		</Card>
+
+		<Card className="p-6 space-y-4">
+			<div>
+				<h2 class="font-display text-lg font-semibold text-[#F2F0EA]">
+					Aturan Auto-Kategorisasi
+				</h2>
+				<p class="mt-1 text-xs text-[#8E8B96]">
+					Kata kunci pada deskripsi (mis. &ldquo;indomaret&rdquo;, &ldquo;pln&rdquo;) otomatis memilih kategori saat impor CSV atau ketik cepat.
+				</p>
+			</div>
+
+			<form method="POST" action="?/createRule" use:enhance class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+				<Input id="rule-keyword" name="keyword" placeholder="Kata kunci (mis. gojek)" className="text-xs" required />
+				<Select
+					id="rule-category"
+					name="categoryId"
+					value={data.categories[0]?.id ?? ''}
+					options={data.categories.map((c) => ({ value: c.id, label: c.name }))}
+				/>
+				<Button type="submit" variant="secondary" className="text-xs">Tambah Aturan</Button>
+			</form>
+
+			<div class="max-h-40 space-y-1.5 overflow-y-auto">
+				{#each data.rules as rule (rule.id)}
+					<div class="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xs">
+						<span>
+							<span class="font-mono text-[#DFC18A]">"{rule.keyword}"</span> &rarr; {rule.categoryName}
+						</span>
+						<form method="POST" action="?/deleteRule" use:enhance>
+							<input type="hidden" name="ruleId" value={rule.id} />
+							<button type="submit" class="cursor-pointer text-[#8E8B96] hover:text-red-400">
+								<Icon name="delete" size={15} />
+							</button>
+						</form>
+					</div>
+				{/each}
 			</div>
 		</Card>
 	</div>

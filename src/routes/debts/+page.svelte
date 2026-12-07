@@ -12,6 +12,7 @@
 		updateDebtRecordSchema,
 		recordDebtPaymentSchema
 	} from '#lib/modules/financial/validator';
+	import { simulateDebtPayoff } from '#lib/modules/financial/wealth-helper';
 	import type { DebtTypeEnum } from '#lib/modules/financial';
 	import type { ActionData, PageProps } from './$types';
 
@@ -19,7 +20,15 @@
 
 	let activeTab = $state<DebtTypeEnum>('PAYABLE');
 	let statusFilter = $state<'ALL' | 'ACTIVE' | 'PAID'>('ALL');
+	let extraMonthlyPayoffBudget = $state('500000');
 	let hasInitializedTab = false;
+
+	const snowballSimulation = $derived(
+		simulateDebtPayoff(data.debtRecords, Number(extraMonthlyPayoffBudget) || 0, 'SNOWBALL')
+	);
+	const avalancheSimulation = $derived(
+		simulateDebtPayoff(data.debtRecords, Number(extraMonthlyPayoffBudget) || 0, 'AVALANCHE')
+	);
 
 	$effect.pre(() => {
 		if (!hasInitializedTab) {
@@ -339,6 +348,48 @@
 			</div>
 		</div>
 	</Card>
+
+	{#if data.debtRecords.some((item) => item.status !== 'PAID')}
+		<Card className="p-4 sm:p-5 space-y-3 border-[#C9A96A]/20">
+			<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+				<div>
+					<h3 class="font-display text-sm font-semibold text-[#DFC18A] flex items-center gap-1.5">
+						<Icon name="calculate" size={18} />
+						<span>Simulasi Pelunasan Utang: Snowball vs. Avalanche</span>
+					</h3>
+					<p class="text-[11px] text-[#8E8B96]">
+						Bandingkan strategi melunasi utang terkecil dulu (Snowball) vs. bunga tertinggi dulu (Avalanche).
+					</p>
+				</div>
+				<div class="flex items-center gap-2 text-xs">
+					<span class="text-[#8E8B96]">Dana Ekstra / Bln (Rp):</span>
+					<Input
+						id="extra-payoff-budget"
+						type="number"
+						bind:value={extraMonthlyPayoffBudget}
+						className="w-32 text-xs"
+					/>
+				</div>
+			</div>
+
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+				<div class="rounded-xl border border-white/10 bg-[#1B1B21] p-3 text-xs">
+					<div class="font-semibold text-[#F2F0EA]">Snowball (Saldo Terkecil Dulu)</div>
+					<div class="mt-1 text-[#8E8B96]">
+						Lunas dalam <span class="font-bold text-[#DFC18A]">{snowballSimulation.monthsToDebtFree} bulan</span>
+						&bull; Total Bunga: <span class="money text-[#F2F0EA]">{formatRupiah(snowballSimulation.totalInterestPaid)}</span>
+					</div>
+				</div>
+				<div class="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs">
+					<div class="font-semibold text-emerald-300">Avalanche (Bunga Tertinggi Dulu)</div>
+					<div class="mt-1 text-[#8E8B96]">
+						Lunas dalam <span class="font-bold text-emerald-400">{avalancheSimulation.monthsToDebtFree} bulan</span>
+						&bull; Total Bunga: <span class="money text-[#F2F0EA]">{formatRupiah(avalancheSimulation.totalInterestPaid)}</span>
+					</div>
+				</div>
+			</div>
+		</Card>
+	{/if}
 
 	<!-- Tab Switcher & Status Filter -->
 	<div

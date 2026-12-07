@@ -5,6 +5,7 @@
 	import { toast } from '#lib/stores/toast';
 	import { validateFieldValue } from '#lib/utils/validation';
 	import { createTransactionSchema } from '#lib/modules/financial/validator';
+	import { parseNaturalTransactionInput } from '#lib/modules/financial/nl-parser-helper';
 	import type { TransactionItemView } from './organisms.types';
 
 	export interface TransactionCategoryOptionItem extends SelectOptionItem {
@@ -49,6 +50,75 @@
 	let dueDateInput = $state('');
 	let descriptionInput = $state('');
 	let transactionDateInput = $state(new Date().toISOString().slice(0, 10));
+	let quickNlText = $state('');
+	let quickNlHints = $state<string[]>([]);
+	let selectedReceiptFile = $state<File | null>(null);
+	let isScanningReceipt = $state(false);
+
+	function applyNaturalLanguageInput(): void {
+		if (!quickNlText.trim()) return;
+		const parsed = parseNaturalTransactionInput(quickNlText, {
+			accounts: accountOptions.map((opt) => ({
+				id: opt.value,
+				name: opt.label,
+				type: 'REGULAR',
+				balance: 0,
+				createdAt: new Date(),
+				updatedAt: new Date()
+			})),
+			categories: categoryOptions.map((opt) => ({
+				id: opt.value,
+				name: opt.label,
+				flowType: opt.flowType ?? 'EXPENSE',
+				categoryType: 'MANDATORY',
+				iconName: 'category',
+				colorHex: '#C9A96A',
+				createdAt: new Date(),
+				updatedAt: new Date()
+			}))
+		});
+
+		if (parsed.type === 'INCOME' || parsed.type === 'EXPENSE' || parsed.type === 'TRANSFER') {
+			transactionType = parsed.type;
+		}
+		if (parsed.amount !== null) amountInput = String(parsed.amount);
+		if (parsed.accountId) accountIdInput = parsed.accountId;
+		if (parsed.categoryId) categoryIdInput = parsed.categoryId;
+		if (parsed.description) descriptionInput = parsed.description;
+		if (parsed.transactionDate) transactionDateInput = parsed.transactionDate;
+		quickNlHints = parsed.matchedHints;
+	}
+
+	async function handleScanReceiptOcr(): Promise<void> {
+		if (!selectedReceiptFile) return;
+		isScanningReceipt = true;
+		try {
+			const formData = new FormData();
+			formData.append('receipt', selectedReceiptFile);
+			const resp = await fetch('/api/ocr/receipt', { method: 'POST', body: formData });
+			if (resp.ok) {
+				const data = (await resp.json()) as {
+					extraction: {
+						amount: number | null;
+						date: string | null;
+						merchantName: string | null;
+						confidenceNote: string;
+					};
+				};
+				const ext = data.extraction;
+				if (ext.amount) amountInput = String(ext.amount);
+				if (ext.date) transactionDateInput = ext.date;
+				if (ext.merchantName && !descriptionInput) descriptionInput = ext.merchantName;
+				toast.success(ext.confidenceNote, 'Scan Struk Lokal');
+			} else {
+				toast.error('Gagal memproses scan struk.', 'OCR Gagal');
+			}
+		} catch {
+			toast.error('Terjadi kesalahan saat memindai struk.', 'OCR Gagal');
+		} finally {
+			isScanningReceipt = false;
+		}
+	}
 
 	// Filtered categories according to active transaction type
 	const expenseCategories = $derived(
@@ -287,6 +357,47 @@
 				<span class="whitespace-nowrap">Terima Piutang</span>
 			</button>
 		</div>
+
+		{#if !editTransaction}
+			<div class="rounded-xl border border-[#C9A96A]/25 bg-[#C9A96A]/5 p-3 space-y-2">
+				<div class="flex items-center justify-between">
+					<span class="text-[11px] font-semibold text-[#DFC18A] flex items-center gap-1.5">
+						<Icon name="bolt" size={14} />
+						<span>Ketik Cepat (Lokal, Tanpa API)</span>
+					</span>
+				</div>
+				<div class="flex gap-2">
+					<Input
+						id="quick-nl-input"
+						type="text"
+						placeholder="mis. Makan siang warteg 25rb tunai kemarin"
+						bind:value={quickNlText}
+						onkeydown={(event) => {
+							if (event.key === 'Enter') {
+								event.preventDefault();
+								applyNaturalLanguageInput();
+							}
+						}}
+						className="text-xs flex-1"
+					/>
+					<Button
+						type="button"
+						variant="secondary"
+						onclick={applyNaturalLanguageInput}
+						className="text-xs px-3 shrink-0"
+					>
+						Urai
+					</Button>
+				</div>
+				{#if quickNlHints.length > 0}
+					<div class="flex flex-wrap gap-1.5 text-[10px] text-[#8E8B96]">
+						{#each quickNlHints as hint (hint)}
+							<span class="rounded-md bg-white/5 px-2 py-0.5 text-[#DFC18A]">{hint}</span>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{/if}
 
 		<!-- Form with SvelteKit enhance & Double Submit Lock -->
 		<form
@@ -579,14 +690,32 @@
 						</a>
 					</div>
 				{/if}
-				<div class="relative w-full">
+				<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
 					<input
 						id="quick-receipt"
 						name="receipt"
 						type="file"
 						accept="image/jpeg,image/png,image/webp"
+						onchange={(event) => {
+							const files = (event.currentTarget as HTMLInputElement).files;
+							selectedReceiptFile = files && files.length > 0 ? files[0] : null;
+						}}
 						class="w-full cursor-pointer rounded-xl border border-white/10 bg-white/[0.03] p-1.5 text-xs text-[#8E8B96] transition-colors file:mr-3 file:rounded-xl file:border-0 file:bg-[#C9A96A]/15 file:px-4 file:py-2.5 file:text-xs file:font-semibold file:text-[#DFC18A] hover:file:bg-[#C9A96A]/25 focus:border-[#C9A96A]/50"
 					/>
+					{#if selectedReceiptFile}
+						<Button
+							type="button"
+							variant="secondary"
+							onclick={handleScanReceiptOcr}
+							disabled={isScanningReceipt}
+							isLoading={isScanningReceipt}
+							loadingText="Memindai..."
+							className="shrink-0 text-xs px-3 py-2.5 gap-1.5"
+						>
+							<Icon name="document_scanner" size={15} />
+							<span>Scan Struk Lokal</span>
+						</Button>
+					{/if}
 				</div>
 			</FormField>
 		</form>

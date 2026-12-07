@@ -34,10 +34,7 @@ export function formDataToObject(formData: FormData): Record<string, unknown> {
 /**
  * Validates a plain JavaScript object against any Zod schema.
  */
-export function validateObject<T>(
-	schema: z.ZodType<T>,
-	rawInput: unknown
-): ValidationResult<T> {
+export function validateObject<T>(schema: z.ZodType<T>, rawInput: unknown): ValidationResult<T> {
 	const parseResult = schema.safeParse(rawInput);
 
 	if (!parseResult.success) {
@@ -48,8 +45,7 @@ export function validateObject<T>(
 				fieldErrors[errorFieldName] = errorIssue.message;
 			}
 		}
-		const firstErrorMessage =
-			parseResult.error.issues[0]?.message || 'Input formulir tidak valid.';
+		const firstErrorMessage = parseResult.error.issues[0]?.message || 'Input formulir tidak valid.';
 
 		return {
 			success: false,
@@ -68,10 +64,7 @@ export function validateObject<T>(
  * Validates SvelteKit FormData against a Zod schema.
  * Automatically trims string inputs and extracts the first error message along with per-field errors.
  */
-export function validateFormData<T>(
-	schema: z.ZodType<T>,
-	formData: FormData
-): ValidationResult<T> {
+export function validateFormData<T>(schema: z.ZodType<T>, formData: FormData): ValidationResult<T> {
 	const rawObject = formDataToObject(formData);
 	return validateObject(schema, rawObject);
 }
@@ -127,10 +120,7 @@ export function validateFieldValue(
 			} else {
 				break;
 			}
-		} else if (
-			'innerType' in candidateRecord &&
-			typeof candidateRecord.innerType === 'function'
-		) {
+		} else if ('innerType' in candidateRecord && typeof candidateRecord.innerType === 'function') {
 			resolvedSchema = (candidateRecord.innerType as () => unknown)();
 		} else {
 			break;

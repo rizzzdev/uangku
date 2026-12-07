@@ -4,11 +4,18 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<meta name="theme-color" content="#C9A96A" />
+		<link rel="manifest" href="/manifest.webmanifest" />
 		<script>
 			try {
 				const savedTheme = localStorage.getItem('uangku_theme') || 'dark';
 				document.documentElement.dataset.theme = savedTheme;
 			} catch (e) {}
+			if ('serviceWorker' in navigator) {
+				window.addEventListener('load', () => {
+					navigator.serviceWorker.register('/sw.js').catch(() => {});
+				});
+			}
 		</script>
 		%sveltekit.head%
 	</head>

@@ -17,6 +17,7 @@
 		oninput?: (event: Event) => void;
 		onchange?: (event: Event) => void;
 		onblur?: (event: FocusEvent) => void;
+		onkeydown?: (event: KeyboardEvent) => void;
 		className?: string;
 	}
 
@@ -36,6 +37,7 @@
 		oninput,
 		onchange,
 		onblur,
+		onkeydown,
 		className = ''
 	}: InputProperties = $props();
 
@@ -80,6 +82,7 @@
 			oninput={handleInputEvent}
 			onchange={handleChangeEvent}
 			onblur={handleBlurEvent}
+			{onkeydown}
 			class="h-10 w-full rounded-xl border bg-[#1B1B21] px-3.5 text-sm text-[#F2F0EA] placeholder-[#5E5B66] transition-all duration-200 outline-none {errorMessage
 				? 'border-red-500/80 pr-10 ring-2 ring-red-500/20'
 				: 'border-white/10 focus:border-[#C9A96A] focus:ring-2 focus:ring-[#C9A96A]/20'} disabled:cursor-not-allowed disabled:opacity-50 {className}"

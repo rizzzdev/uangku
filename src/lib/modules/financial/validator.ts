@@ -9,7 +9,7 @@ export const createAccountSchema = z.object({
 		.string()
 		.min(2, { message: 'Nama rekening minimal 2 karakter.' })
 		.max(50, { message: 'Nama rekening maksimal 50 karakter.' }),
-	type: z.enum(['CASH', 'REGULAR', 'SAVINGS'], {
+	type: z.enum(['CASH', 'REGULAR', 'SAVINGS', 'INVESTMENT'], {
 		message: 'Tipe rekening tidak valid.'
 	}),
 	balance: z.preprocess(
@@ -33,7 +33,7 @@ export const updateAccountSchema = z.object({
 		.string()
 		.min(2, { message: 'Nama rekening minimal 2 karakter.' })
 		.max(50, { message: 'Nama rekening maksimal 50 karakter.' }),
-	type: z.enum(['CASH', 'REGULAR', 'SAVINGS'], {
+	type: z.enum(['CASH', 'REGULAR', 'SAVINGS', 'INVESTMENT'], {
 		message: 'Tipe rekening tidak valid.'
 	}),
 	balance: z.preprocess(

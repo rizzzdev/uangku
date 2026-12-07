@@ -113,7 +113,7 @@
 					</div>
 
 					<!-- Status Badge & Action Controls -->
-					<div class="flex items-center gap-1.5 shrink-0">
+					<div class="flex shrink-0 items-center gap-1.5">
 						{#if percentageUsed >= 100}
 							<span
 								class="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-400"

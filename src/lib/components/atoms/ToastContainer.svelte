@@ -61,7 +61,7 @@
 						{toastItem.title}
 					</h5>
 				{/if}
-				<p class="text-xs text-[#EAE6DF] leading-relaxed">
+				<p class="text-xs leading-relaxed text-[#EAE6DF]">
 					{toastItem.message}
 				</p>
 			</div>

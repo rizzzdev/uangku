@@ -1,5 +1,8 @@
 import { prisma } from '../src/lib/db';
-import { executeDailyAccrual, executeMonthlySettlement } from '../src/lib/server/queue/savings.worker';
+import {
+	executeDailyAccrual,
+	executeMonthlySettlement
+} from '../src/lib/server/queue/savings.worker';
 import { CacheManager } from '../src/lib/server/cache';
 import { isRedisHealthy } from '../src/lib/server/redis';
 import { container } from '../src/lib/container';
@@ -37,7 +40,9 @@ async function runTestSuite() {
 	console.log('\n📁 2. Testing Redis Fast-Path Caching...');
 	const testCacheKey = 'test:benchmark:key';
 	await CacheManager.getOrSet(testCacheKey, async () => ({ value: 'UangKu-Performance' }), 60);
-	const readCachedValue = await CacheManager.getOrSet(testCacheKey, async () => ({ value: 'Fresh' }));
+	const readCachedValue = await CacheManager.getOrSet(testCacheKey, async () => ({
+		value: 'Fresh'
+	}));
 	assertCondition(
 		'Redis getOrSet retrieves cached item without re-fetching',
 		readCachedValue.value === 'UangKu-Performance'

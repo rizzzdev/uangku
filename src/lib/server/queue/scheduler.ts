@@ -2,9 +2,11 @@ import { Queue } from 'bullmq';
 import { getBullMqConnectionOptions } from './connection';
 import { SAVINGS_QUEUE_NAME } from './savings.worker';
 import { AUTOSWEEP_QUEUE_NAME } from './autosweep.worker';
+import { RECURRING_QUEUE_NAME } from './recurring.worker';
 
 let savingsQueueInstance: Queue | null = null;
 let autoSweepQueueInstance: Queue | null = null;
+let recurringQueueInstance: Queue | null = null;
 
 export function getSavingsQueue(): Queue {
 	if (!savingsQueueInstance) {
@@ -26,6 +28,16 @@ export function getAutoSweepQueue(): Queue {
 	return autoSweepQueueInstance;
 }
 
+export function getRecurringQueue(): Queue {
+	if (!recurringQueueInstance) {
+		const connectionOptions = getBullMqConnectionOptions();
+		recurringQueueInstance = new Queue(RECURRING_QUEUE_NAME, {
+			connection: connectionOptions
+		});
+	}
+	return recurringQueueInstance;
+}
+
 /**
  * Mendaftarkan cron scheduler pekerjaan otomatis ke BullMQ.
  */
@@ -33,6 +45,7 @@ export async function initializeSchedulerJobs(): Promise<void> {
 	try {
 		const savingsQueue = getSavingsQueue();
 		const autoSweepQueue = getAutoSweepQueue();
+		const recurringQueue = getRecurringQueue();
 
 		// 1. Akrual Bunga Harian (Setiap Hari Pukul 23:59 WIB)
 		await savingsQueue.upsertJobScheduler(
@@ -66,6 +79,18 @@ export async function initializeSchedulerJobs(): Promise<void> {
 			},
 			{
 				name: 'auto-sweep-closing-book',
+				data: {}
+			}
+		);
+
+		// 4. Transaksi Berulang & Pengingat Tagihan (Setiap Hari Pukul 00:10 WIB)
+		await recurringQueue.upsertJobScheduler(
+			'scheduler-daily-recurring',
+			{
+				pattern: '10 0 * * *'
+			},
+			{
+				name: 'recurring-daily-check',
 				data: {}
 			}
 		);

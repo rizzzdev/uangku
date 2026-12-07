@@ -1,4 +1,13 @@
-export type AccountTypeEnum = 'CASH' | 'REGULAR' | 'SAVINGS';
+export type AccountTypeEnum = 'CASH' | 'REGULAR' | 'SAVINGS' | 'INVESTMENT';
+export type RecurrenceFrequencyEnum = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+export type NotificationTypeEnum =
+	| 'BUDGET_WARN_85'
+	| 'BUDGET_OVER_100'
+	| 'DEBT_DUE'
+	| 'RECURRING_DUE'
+	| 'AUTO_SWEEP_DONE'
+	| 'SYSTEM';
+export type LedgerRoleEnum = 'OWNER' | 'EDITOR' | 'VIEWER';
 export type CategoryFlowTypeEnum = 'INCOME' | 'EXPENSE';
 export type ExpenseCategoryTypeEnum = 'MANDATORY' | 'OPTIONAL';
 export type IncomeCategoryTypeEnum = 'FIXED' | 'VARIABLE';
@@ -54,6 +63,8 @@ export interface BudgetAllocationEntity {
 	periodId: string;
 	categoryId: string;
 	allocatedAmount: number;
+	rolloverUnused?: boolean;
+	carryoverAmount?: number;
 	category?: BudgetCategoryEntity;
 	spentAmount?: number;
 	createdAt: Date;
@@ -66,6 +77,7 @@ export interface TransactionEntity {
 	toAccountId?: string | null;
 	categoryId?: string | null;
 	debtRecordId?: string | null;
+	recurringTemplateId?: string | null;
 	type: TransactionTypeEnum;
 	amount: number;
 	transactionDate: Date;
@@ -73,6 +85,8 @@ export interface TransactionEntity {
 	receiptPath?: string | null;
 	account?: AccountEntity;
 	category?: BudgetCategoryEntity;
+	splits?: TransactionSplitEntity[];
+	tags?: TagEntity[];
 	createdAt: Date;
 	updatedAt: Date;
 }
@@ -83,6 +97,8 @@ export interface DebtRecordEntity {
 	creditorName: string;
 	principalAmount: number;
 	remainingAmount: number;
+	interestRatePa?: number | null;
+	minimumPayment?: number | null;
 	dueDate?: Date | null;
 	status: DebtStatusEnum;
 	notes?: string | null;
@@ -97,12 +113,17 @@ export interface DashboardMetricsSummary {
 	monthlySurplus: number;
 	mainAccountBalance: number;
 	totalSavings: number;
+	totalInvestments?: number;
 	savingsWeightedInterestRate: number;
 	savingsAccountsCount: number;
 	activeDebtsCount: number;
 	totalRemainingDebt: number;
 	activeReceivablesCount: number;
 	totalRemainingReceivable: number;
+	safeToSpend?: number;
+	remainingMandatoryBudget?: number;
+	upcomingDebtDue?: number;
+	emergencyRunwayMonths?: number;
 	autoSweepTargetAccountName?: string | null;
 	recentTransactions: TransactionEntity[];
 	budgetAllocations: BudgetAllocationEntity[];
@@ -249,4 +270,115 @@ export interface MonthlyAnalyticsSummary {
 	topExpenses: TransactionEntity[];
 	topDescriptions: AnalyticsTopDescriptionItem[];
 	availablePeriods: string[];
+}
+
+// ==========================================
+// NEW GAP FEATURE ENTITIES
+// ==========================================
+
+export interface RecurringTransactionEntity {
+	id: string;
+	accountId: string;
+	toAccountId?: string | null;
+	categoryId?: string | null;
+	type: TransactionTypeEnum;
+	amount: number;
+	description: string;
+	frequency: RecurrenceFrequencyEnum;
+	nextRunDate: Date;
+	lastRunDate?: Date | null;
+	autoCreate: boolean;
+	isSubscription: boolean;
+	isActive: boolean;
+	account?: AccountEntity;
+	category?: BudgetCategoryEntity;
+	createdAt: Date;
+	updatedAt: Date;
+}
+
+export interface SavingsGoalEntity {
+	id: string;
+	accountId: string;
+	name: string;
+	targetAmount: number;
+	currentAmount: number;
+	targetDate?: Date | null;
+	iconName: string;
+	colorHex: string;
+	isEmergency: boolean;
+	isCompleted: boolean;
+	account?: AccountEntity;
+	createdAt: Date;
+	updatedAt: Date;
+}
+
+export interface TransactionSplitEntity {
+	id: string;
+	transactionId: string;
+	categoryId: string;
+	amount: number;
+	notes?: string | null;
+	category?: BudgetCategoryEntity;
+}
+
+export interface TagEntity {
+	id: string;
+	name: string;
+	colorHex: string;
+	createdAt: Date;
+	updatedAt: Date;
+}
+
+export interface CategorizationRuleEntity {
+	id: string;
+	keyword: string;
+	categoryId: string;
+	accountId?: string | null;
+	flowType: CategoryFlowTypeEnum;
+	priority: number;
+	category?: BudgetCategoryEntity;
+	account?: AccountEntity;
+	createdAt: Date;
+	updatedAt: Date;
+}
+
+export interface NotificationEntity {
+	id: string;
+	userId: string;
+	type: NotificationTypeEnum;
+	title: string;
+	message: string;
+	actionUrl?: string | null;
+	dedupeKey?: string | null;
+	isRead: boolean;
+	createdAt: Date;
+}
+
+export interface NetWorthSnapshotEntity {
+	id: string;
+	userId: string;
+	periodKey: string;
+	totalAssets: number;
+	totalLiabilities: number;
+	netWorth: number;
+	createdAt: Date;
+}
+
+export interface SharedLedgerMemberEntity {
+	id: string;
+	ledgerId: string;
+	userId: string;
+	username?: string;
+	fullName?: string | null;
+	role: LedgerRoleEnum;
+	joinedAt: Date;
+}
+
+export interface SharedLedgerEntity {
+	id: string;
+	name: string;
+	ownerId: string;
+	members: SharedLedgerMemberEntity[];
+	createdAt: Date;
+	updatedAt: Date;
 }

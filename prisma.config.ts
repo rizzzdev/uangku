@@ -21,6 +21,8 @@ export default defineConfig({
 	schema: 'prisma/schema.prisma',
 	datasource: {
 		url: getDatabaseUrl(),
-		...(process.env.SHADOW_DATABASE_URL ? { shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL } : {})
+		...(process.env.SHADOW_DATABASE_URL
+			? { shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL }
+			: {})
 	}
 });

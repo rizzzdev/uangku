@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { Button, Card, Icon, Input, Select } from '#lib/components/atoms';
+	import { invalidateAll, goto } from '$app/navigation';
+	import { Badge, Button, Card, Icon, Input, Select } from '#lib/components/atoms';
 	import { ModalDialog, PaginationControl, SearchInput } from '#lib/components/molecules';
 	import { QuickTransactionModal, TransactionTable } from '#lib/components/organisms';
+	import { toast } from '#lib/stores/toast';
 	import type { TransactionItemView } from '#lib/components/organisms/organisms.types';
 	import type { ActionData, PageProps } from './$types';
 
@@ -14,6 +15,112 @@
 	let isReceiptModalOpen = $state(false);
 	let selectedReceiptUrl = $state<string | null>(null);
 	let selectedReceiptDescription = $state<string>('');
+
+	// CSV Importer Modal State
+	let isCsvModalOpen = $state(false);
+	let csvTextInput = $state('');
+	let csvTargetAccountId = $state('');
+	let isPreviewingCsv = $state(false);
+	let isCommittingCsv = $state(false);
+	let csvCandidates = $state<
+		Array<{
+			rowIndex: number;
+			transactionDate: string;
+			type: 'INCOME' | 'EXPENSE';
+			amount: number;
+			description: string;
+			suggestedCategoryId: string | null;
+			isDuplicate: boolean;
+			selected: boolean;
+		}>
+	>([]);
+
+	$effect(() => {
+		if (!csvTargetAccountId && data.financialAccounts.length > 0) {
+			csvTargetAccountId = data.financialAccounts[0].id;
+		}
+	});
+
+	async function handleCsvFileSelect(event: Event): Promise<void> {
+		const inputEl = event.currentTarget as HTMLInputElement;
+		const file = inputEl.files?.[0];
+		if (!file) return;
+		csvTextInput = await file.text();
+		await previewCsvImport();
+	}
+
+	async function previewCsvImport(): Promise<void> {
+		if (!csvTextInput.trim()) return;
+		isPreviewingCsv = true;
+		try {
+			const resp = await fetch('/api/import/csv/preview', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ csvText: csvTextInput })
+			});
+			if (resp.ok) {
+				const json = (await resp.json()) as {
+					candidates: Array<{
+						rowIndex: number;
+						transactionDate: string;
+						type: 'INCOME' | 'EXPENSE';
+						amount: number;
+						description: string;
+						suggestedCategoryId: string | null;
+						isDuplicate: boolean;
+					}>;
+				};
+				csvCandidates = json.candidates.map((c) => ({ ...c, selected: !c.isDuplicate }));
+			} else {
+				toast.error('Gagal membaca format CSV.', 'Impor CSV');
+			}
+		} finally {
+			isPreviewingCsv = false;
+		}
+	}
+
+	async function commitCsvImport(): Promise<void> {
+		const selectedItems = csvCandidates.filter((c) => c.selected);
+		if (!csvTargetAccountId || selectedItems.length === 0) return;
+		isCommittingCsv = true;
+		try {
+			const resp = await fetch('/api/import/csv/commit', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					accountId: csvTargetAccountId,
+					items: selectedItems.map((item) => ({
+						transactionDate: item.transactionDate,
+						type: item.type,
+						amount: item.amount,
+						description: item.description,
+						categoryId: item.suggestedCategoryId
+					}))
+				})
+			});
+			if (resp.ok) {
+				const resJson = (await resp.json()) as { importedCount: number };
+				toast.success(`${resJson.importedCount} transaksi berhasil diimpor.`, 'Impor Sukses');
+				isCsvModalOpen = false;
+				csvCandidates = [];
+				csvTextInput = '';
+				await invalidateAll();
+			}
+		} finally {
+			isCommittingCsv = false;
+		}
+	}
+
+	const exportCsvUrl = $derived.by(() => {
+		const params = new URLSearchParams();
+		params.set('format', 'csv');
+		if (currentMonth) params.set('month', currentMonth);
+		if (currentType && currentType !== 'ALL') params.set('type', currentType);
+		if (currentCategory && currentCategory !== 'ALL') params.set('categoryId', currentCategory);
+		if (currentAccount && currentAccount !== 'ALL') params.set('accountId', currentAccount);
+		if (currentQuery) params.set('q', currentQuery);
+		return `/api/export/transactions?${params.toString()}`;
+	});
 
 	function handleOpenAdd(): void {
 		selectedTransactionForEdit = null;
@@ -129,10 +236,23 @@
 				nota.
 			</p>
 		</div>
-		<Button variant="primary" onclick={handleOpenAdd} className="text-xs py-2.5">
-			<Icon name="add" size={16} />
-			<span>Tambah Transaksi Baru</span>
-		</Button>
+		<div class="flex flex-wrap items-center gap-2">
+			<a
+				href={exportCsvUrl}
+				class="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#17171C] px-3 py-2.5 text-xs font-semibold text-[#F2F0EA] transition-colors hover:bg-white/5"
+			>
+				<Icon name="download" size={16} />
+				<span>Ekspor CSV</span>
+			</a>
+			<Button variant="secondary" onclick={() => (isCsvModalOpen = true)} className="text-xs py-2.5 gap-1.5">
+				<Icon name="upload_file" size={16} />
+				<span>Impor Mutasi CSV</span>
+			</Button>
+			<Button variant="primary" onclick={handleOpenAdd} className="text-xs py-2.5">
+				<Icon name="add" size={16} />
+				<span>Tambah Transaksi Baru</span>
+			</Button>
+		</div>
 	</div>
 
 	<!-- Server Message Alerts -->
@@ -291,6 +411,104 @@
 						alt="Bukti Struk Transaksi"
 						class="max-h-[60vh] w-auto max-w-full rounded-lg object-contain shadow-lg"
 					/>
+				</div>
+			{/if}
+		</div>
+	</ModalDialog>
+
+	<!-- CSV Bank Statement Importer Modal -->
+	<ModalDialog
+		isOpen={isCsvModalOpen}
+		title="Impor Mutasi Bank / E-Wallet (CSV)"
+		onclose={() => (isCsvModalOpen = false)}
+	>
+		<div class="space-y-4">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+				<div>
+					<label for="csv-target-account" class="mb-1 block text-xs font-medium text-[#8E8B96]">
+						Rekening Tujuan Impor
+					</label>
+					<Select
+						id="csv-target-account"
+						bind:value={csvTargetAccountId}
+						options={data.financialAccounts.map((acc) => ({ value: acc.id, label: acc.name }))}
+					/>
+				</div>
+				<div>
+					<label for="csv-file-input" class="mb-1 block text-xs font-medium text-[#8E8B96]">
+						Pilih File CSV (Tanggal, Keterangan, Nominal)
+					</label>
+					<input
+						id="csv-file-input"
+						type="file"
+						accept=".csv,text/csv"
+						onchange={handleCsvFileSelect}
+						class="w-full cursor-pointer rounded-xl border border-white/10 bg-white/[0.03] p-1.5 text-xs text-[#8E8B96]"
+					/>
+				</div>
+			</div>
+
+			<div>
+				<textarea
+					bind:value={csvTextInput}
+					rows={4}
+					placeholder="Atau tempel teks CSV di sini (mis. Tanggal;Keterangan;Nominal)..."
+					class="w-full rounded-xl border border-white/10 bg-[#1B1B21] p-2.5 text-xs text-[#F2F0EA] focus:border-[#C9A96A]/50 focus:outline-none"
+				></textarea>
+				<div class="mt-2 flex justify-end">
+					<Button
+						type="button"
+						variant="secondary"
+						onclick={previewCsvImport}
+						disabled={isPreviewingCsv || !csvTextInput.trim()}
+						className="text-xs"
+					>
+						Pratinjau &amp; Cek Duplikat
+					</Button>
+				</div>
+			</div>
+
+			{#if csvCandidates.length > 0}
+				<div class="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-white/10 p-2.5">
+					{#each csvCandidates as candidate, idx (candidate.rowIndex)}
+						<label class="flex items-center justify-between gap-2 rounded-lg bg-white/[0.02] p-2 text-xs">
+							<div class="flex items-center gap-2 min-w-0">
+								<input
+									type="checkbox"
+									bind:checked={csvCandidates[idx].selected}
+									class="accent-[#C9A96A]"
+								/>
+								<div class="min-w-0">
+									<div class="truncate font-medium text-[#F2F0EA]">{candidate.description}</div>
+									<div class="text-[10px] text-[#8E8B96]">
+										{candidate.transactionDate.slice(0, 10)} &bull; {candidate.type}
+									</div>
+								</div>
+							</div>
+							<div class="flex items-center gap-2 shrink-0">
+								{#if candidate.isDuplicate}
+									<Badge variant="gray" text="Duplikat" />
+								{/if}
+								<span class="money font-semibold text-[#DFC18A]">
+									Rp {candidate.amount.toLocaleString('id-ID')}
+								</span>
+							</div>
+						</label>
+					{/each}
+				</div>
+				<div class="flex justify-end gap-2">
+					<Button type="button" variant="secondary" onclick={() => (isCsvModalOpen = false)}>
+						Batal
+					</Button>
+					<Button
+						type="button"
+						variant="primary"
+						onclick={commitCsvImport}
+						disabled={isCommittingCsv}
+						isLoading={isCommittingCsv}
+					>
+						Impor {csvCandidates.filter((c) => c.selected).length} Transaksi
+					</Button>
 				</div>
 			{/if}
 		</div>

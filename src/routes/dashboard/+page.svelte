@@ -154,6 +154,51 @@
 		/>
 	</div>
 
+	<!-- Safe-to-Spend & Emergency Fund Runway Strip -->
+	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+		<Card className="p-4 flex items-center justify-between gap-4 border-[#C9A96A]/25 bg-gradient-to-r from-[#15151A] to-[#1A1812]">
+			<div class="space-y-1">
+				<div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#DFC18A]">
+					<Icon name="shield_with_heart" size={15} />
+					<span>Safe-to-Spend (Aman Dibelanjakan)</span>
+				</div>
+				<div class="money font-display text-xl font-bold text-[#F2F0EA]">
+					{formatRupiah(metrics.safeToSpend ?? 0)}
+				</div>
+				<p class="text-[11px] text-[#8E8B96]">
+					Setelah menyisihkan pos wajib ({formatRupiah(metrics.remainingMandatoryBudget ?? 0)}) &amp; utang jatuh tempo ({formatRupiah(metrics.upcomingDebtDue ?? 0)}).
+				</p>
+			</div>
+			<a
+				href="/budgets"
+				class="shrink-0 rounded-xl border border-[#C9A96A]/30 bg-[#C9A96A]/10 px-3 py-1.5 text-xs font-semibold text-[#DFC18A] hover:bg-[#C9A96A]/20"
+			>
+				Atur Pos
+			</a>
+		</Card>
+
+		<Card className="p-4 flex items-center justify-between gap-4">
+			<div class="space-y-1">
+				<div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+					<Icon name="health_and_safety" size={15} />
+					<span>Runway Dana Darurat</span>
+				</div>
+				<div class="font-display text-xl font-bold text-[#F2F0EA]">
+					{(metrics.emergencyRunwayMonths ?? 0).toFixed(1)} Bulan
+				</div>
+				<p class="text-[11px] text-[#8E8B96]">
+					Ketahanan tabungan terhadap pengeluaran wajib bulanan (ideal: 6–12 bulan).
+				</p>
+			</div>
+			<a
+				href="/goals"
+				class="shrink-0 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
+			>
+				Target &amp; Kantong
+			</a>
+		</Card>
+	</div>
+
 	<!-- 1-Column Stack: Transaksi Terbaru di Atas, Alokasi Pos Anggaran di Bawah -->
 	<div class="flex flex-col gap-6">
 		<!-- 1. Transaksi Terbaru (Full Width) -->

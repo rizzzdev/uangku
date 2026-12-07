@@ -1,0 +1,27 @@
+{
+	"name": "UangKu — Personal Finance & Wealth Management",
+	"short_name": "UangKu",
+	"description": "Pengelola keuangan pribadi, anggaran pos wajib/opsional, tabungan berbunga, dan pencatatan utang piutang.",
+	"start_url": "/dashboard",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#0B0B0D",
+	"theme_color": "#C9A96A",
+	"orientation": "portrait-primary",
+	"icons": [
+		{
+			"src": "/favicon.svg",
+			"sizes": "any",
+			"type": "image/svg+xml",
+			"purpose": "any maskable"
+		}
+	],
+	"share_target": {
+		"action": "/transactions",
+		"method": "GET",
+		"params": {
+			"title": "sharedTitle",
+			"text": "sharedText"
+		}
+	}
+}

@@ -28,7 +28,11 @@ class ToastManager {
 		const generatedId =
 			toastParameters.id || `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 		const displayDuration = toastParameters.duration ?? 4000;
-		const createdToast: ToastItem = { ...toastParameters, id: generatedId, duration: displayDuration };
+		const createdToast: ToastItem = {
+			...toastParameters,
+			id: generatedId,
+			duration: displayDuration
+		};
 
 		internalStore.update((existingItems) => [...existingItems, createdToast]);
 
